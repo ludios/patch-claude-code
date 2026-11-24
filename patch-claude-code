@@ -102,9 +102,11 @@ surfaces hardcode their own sizes besides. This script patches:
                        break the ID of a commit link (see index.js)
                        across lines only where the ID alone is wider than
                        the line, so that a table keeps the IDs whole;
-                       make the question and option preview of a pending
-                       AskUserQuestion prompt selectable, and its options
-                       and question tabs (once index.js marks them);
+                       make the question (for drags that start in it, once
+                       index.js keeps a press on it from losing the focus)
+                       and option preview of a pending AskUserQuestion
+                       prompt selectable, and its options and question tabs
+                       (once index.js marks them);
                        raise the maximum width of the input box (and of
                        the permission prompts) from 680px to 56 times the
                        chat font size, or 680px if that is wider
@@ -140,11 +142,12 @@ surfaces hardcode their own sizes besides. This script patches:
                        tab ignore a click that ends a drag that selected
                        some of that option's or tab's text, and while a
                        mouse button is held, have pointing at an option not
-                       switch the option preview to it, and have a press on
-                       the prompt's question focus the box that scrolls the
-                       question (so that the prompt's focus handler does
-                       not move the focus, which would stop a drag from
-                       selecting the question's text); keep each session's
+                       switch the option preview to it; have a press on the
+                       prompt's question focus the box that scrolls the
+                       question and its options (so that the prompt's focus
+                       handler does not move the focus away, which would
+                       keep a drag that starts in the question from
+                       selecting its text); keep each session's
                        background tasks that the CLI counts as activity, and
                        report a session as running (for its tab icon) while
                        any of them runs, not just while an agent or a
@@ -480,7 +483,9 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# under it (such as the chat's messages) set it back to text, so
 			# no text that a pending AskUserQuestion prompt shows (its
 			# question tabs, question, options and option preview) could be
-			# selected. Make its question and option preview selectable, and
+			# selected. Make its question and option preview selectable (a
+			# drag that starts in the question also needs the index.js
+			# pattern that makes the question's scroll box focusable), and
 			# every element that index.js marks with data-pcc-selectable (its
 			# options and question tabs, whose clicks it makes ignore drags
 			# that select text; see SELECTABLE_CLICK). So if an update breaks
@@ -881,19 +886,25 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# leave empty spreads, `...{}`).
 			(re.compile(r'(\{className:`\$\{[\w$]+\.navTab\} [^`]*`,(?:\.\.\.\{\},)*)onClick:(\(\)=>\{[^{}]*\})(?=,children:)'),
 			 r"\1...(" + SELECTABLE_CLICK + r")(\2)"),
-			# A press on the prompt's question (whose text index.css makes
-			# selectable) focuses the nearest focusable element around it:
-			# the permission prompt's container, whose focus handler then
-			# moves the focus on to a button or an option. Chrome starts no
-			# selection for a press whose focus a handler moved, so a drag
-			# that started in the question selected nothing. Make the box
-			# that scrolls the question and its options focusable (by a
-			# press, not by Tab), as the option preview already is, so that
-			# such a press focuses that box, which the container's focus
-			# handler leaves alone. Like the preview, the box gets no
-			# outline when focused: the container's border already shows
-			# that the focus is inside the prompt.
-			(re.compile(r'(?<=\{)(?=(?:ref:[\w$]+,)?className:`\$\{[\w$]+\.questionsContainer\} )'),
+			# Upstream, a press on the prompt's question (which index.css
+			# gives user-select:text) focuses the nearest focusable element
+			# around it, the permission prompt's container, and the
+			# container's focus handler then moves the focus away from the
+			# container (to a button, to an option, or to nothing). Chrome
+			# starts no selection for a press when the element that the
+			# press focused has lost the focus again by the time the focus
+			# events are done, so a drag that started in the question
+			# selected nothing. Make the box that scrolls the question and
+			# its options focusable (by a press, not by Tab), as the option
+			# preview already is, so that such a press focuses that box,
+			# which the container's focus handler leaves alone. Like the
+			# preview, the box gets no outline when focused: the
+			# container's border already shows that the focus is inside the
+			# prompt. The pattern matches only while the box's props are
+			# just its ref, its class and its children (and empty spreads),
+			# so that an update that gives the box a tabIndex or a style of
+			# its own (which would override these) gets a warning.
+			(re.compile(r'(?<=\{)(?=(?:(?:ref:[\w$]+|\.\.\.\{\}),)*className:`\$\{[\w$]+\.questionsContainer\} [^`]*`,(?:\.\.\.\{\},)*children:)'),
 			 'tabIndex:-1,style:{outline:"none"},'),
 			# The background-task indicators, all or none (each pattern after
 			# the first uses the pccTasks field that the first adds).
