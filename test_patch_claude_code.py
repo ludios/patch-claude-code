@@ -1,10 +1,13 @@
 """Check that patch-claude-code, when interrupted while writing a file,
-leaves no half-written file that a later run would trust."""
+leaves no half-written file that a later run would trust, that it applies
+a group of patterns wholly or not at all, and that it does not write a JS
+file with a syntax error."""
 
 import importlib.machinery
 import importlib.util
 import os
 import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -61,16 +64,19 @@ def assert_no_temp_files(directory: Path) -> None:
 	assert not list(directory.glob(f"*{patcher.TEMP_SUFFIX}"))
 
 
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="no node to check JS syntax with")
+
+
 def test_interrupted_backup_write_leaves_no_backup(target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	interrupt_write(monkeypatch, backup_of(target))
 	with pytest.raises(Interrupted):
-		patcher.patch_file(target, PATTERNS)
+		patcher.patch_file(target, PATTERNS, None)
 	assert not backup_of(target).exists()
 	assert target.read_bytes() == ORIGINAL
 	assert_no_temp_files(target.parent)
 
 	monkeypatch.undo()
-	assert patcher.patch_file(target, PATTERNS)
+	assert patcher.patch_file(target, PATTERNS, None)
 	assert backup_of(target).read_bytes() == ORIGINAL
 	assert target.read_bytes() == PATCHED
 
@@ -78,18 +84,18 @@ def test_interrupted_backup_write_leaves_no_backup(target: Path, monkeypatch: py
 def test_interrupted_patched_write_leaves_original_whole(target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 	interrupt_write(monkeypatch, target)
 	with pytest.raises(Interrupted):
-		patcher.patch_file(target, PATTERNS)
+		patcher.patch_file(target, PATTERNS, None)
 	assert backup_of(target).read_bytes() == ORIGINAL
 	assert target.read_bytes() == ORIGINAL
 	assert_no_temp_files(target.parent)
 
 	monkeypatch.undo()
-	assert patcher.patch_file(target, PATTERNS)
+	assert patcher.patch_file(target, PATTERNS, None)
 	assert target.read_bytes() == PATCHED
 
 
 def test_interrupted_undo_keeps_backup(target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-	assert patcher.patch_file(target, PATTERNS)
+	assert patcher.patch_file(target, PATTERNS, None)
 	interrupt_write(monkeypatch, target)
 	with pytest.raises(Interrupted):
 		patcher.undo_dir(target.parent)
@@ -113,7 +119,7 @@ def test_write_atomically_keeps_permission_bits(target: Path) -> None:
 def test_patching_keeps_line_endings(tmp_path: Path) -> None:
 	path = tmp_path / "index.js"
 	path.write_bytes(b"let size=13;\r\nlet x;\r")
-	assert patcher.patch_file(path, PATTERNS)
+	assert patcher.patch_file(path, PATTERNS, None)
 	assert path.read_bytes() == b"let size=12;\r\nlet x;\r"
 
 
@@ -123,3 +129,28 @@ def test_group_is_applied_all_or_none() -> None:
 	other   = (re.compile(r"f\("), "g(")
 	assert patcher.apply_patterns("t.js", "let x;f(x);", [[declare, use], other]) == ("let x;g(x);", False)
 	assert patcher.apply_patterns("t.js", "let x;f(x+1);", [[declare, use], other]) == ("let x,y;g(y+1);", True)
+
+
+@needs_node
+def test_js_syntax_error_depends_on_how_the_file_is_loaded() -> None:
+	assert patcher.js_syntax_error("export let x=1;", "module") is None
+	assert patcher.js_syntax_error("export let x=1;", "commonjs") == "SyntaxError: Unexpected token 'export' (line 1)"
+	# Only a module is always in strict mode.
+	assert patcher.js_syntax_error("with(Math)x=1;", "commonjs") is None
+	assert patcher.js_syntax_error("with(Math)x=1;", "module") == (
+		"SyntaxError: Strict mode code may not include a with statement (line 1)")
+
+
+@needs_node
+def test_js_syntax_error_is_reported_for_a_line_longer_than_a_pipe_holds() -> None:
+	text = "a=1;\n" * 3 + "b=2;" * 100_000 + ")"
+	assert patcher.js_syntax_error(text, "module") == "SyntaxError: Unexpected token ')' (line 4)"
+
+
+@needs_node
+def test_patch_that_breaks_syntax_leaves_file_as_it_was(target: Path) -> None:
+	assert patcher.patch_file(target, PATTERNS, "module")
+	assert not patcher.patch_file(target, [(re.compile(r"size=13"), "size=)")], "module")
+	assert target.read_bytes() == PATCHED
+	assert backup_of(target).read_bytes() == ORIGINAL
+	assert_no_temp_files(target.parent)
