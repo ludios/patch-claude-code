@@ -184,6 +184,7 @@ out of the model lineup, for accounts without access to it.
 Usage: patch-claude-code [--undo] [--no-mythos]
 """
 
+import itertools
 import json
 import os
 import re
@@ -1050,16 +1051,20 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r"let \1=(" + models_fixup(lineup) + r")((await \2).response);"),
 			# Give a chat's editor tab the RUNNING_ICON while its session is
 			# running (as the webview reports it: busy, or with background
-			# tasks). The function that picks the tab's icon returns
-			# "pending" (a permission prompt or question waits), "done" (a
-			# completion the user hasn't seen, never while running) or else
-			# "plain"; make it return "running" instead of "plain" for a
-			# running session ...
-			Pattern(re.compile(r'(([\w$]+)\?\.state!=="running"\)return"done";)(?=return"plain")'),
-			        r'\1if(\2?.state==="running")return"running";'),
-			# ... and add that icon to its {icon name: file name} map.
-			Pattern(re.compile(r'\{(?=pending:"claude-logo-pending\.svg")'),
-			        '{running:"' + RUNNING_ICON + '",'),
+			# tasks). Both or neither: an icon name that is not in the map
+			# has no file to show.
+			[
+				# The function that picks the tab's icon returns "pending" (a
+				# permission prompt or question waits), "done" (a completion
+				# the user hasn't seen, never while running) or else "plain";
+				# make it return "running" instead of "plain" for a running
+				# session ...
+				Pattern(re.compile(r'(([\w$]+)\?\.state!=="running"\)return"done";)(?=return"plain")'),
+				        r'\1if(\2?.state==="running")return"running";'),
+				# ... and add that icon to its {icon name: file name} map.
+				Pattern(re.compile(r'\{(?=pending:"claude-logo-pending\.svg")'),
+				        '{running:"' + RUNNING_ICON + '",'),
+			],
 			# Have the webview's request to open an address show the commit
 			# that a commit link names (see index.js) instead, looking first
 			# in the repository of the directory that the panel's chats run
@@ -1164,28 +1169,32 @@ def apply_patterns(name: str, text: str, file_patterns: list[Pattern | Group]) -
 	"""Apply `file_patterns` in order to `text`, the contents of the file
 	called `name` (for messages). A pattern is applied only if its regex
 	matches as many times as the pattern expects (see Pattern). The patterns
-	of a Group are tried in order, each on what the ones before it made, and
-	their result is kept only if every one of them was applied; otherwise
-	the text stays as it was before the group. Returns the result, and
-	whether every pattern was applied; prints a warning for each pattern
-	that was not (the signal that an extension update changed the code), and
-	for each group left out."""
+	of a Group are tried in order, each on what the ones before it that were
+	applied made, and their result is kept only if every one of them was
+	applied; otherwise the text stays as it was before the group. Returns
+	the result, and whether every pattern was applied; prints a warning for
+	each pattern that was not (the signal that an extension update changed
+	the code), showing where a regex with too many matches found its first
+	few, and for each group of several patterns left out."""
 	ok = True
 	for entry in file_patterns:
 		group = entry if isinstance(entry, list) else [entry]
 		result = text
 		group_ok = True
 		for pattern in group:
-			result, count = pattern.regex.subn(pattern.replacement, result)
+			replaced, count = pattern.regex.subn(pattern.replacement, result)
 			if count == 0:
 				print(f"  {name}: WARNING: no match for /{pattern.regex.pattern}/")
 				group_ok = False
 			elif count > 1 and not pattern.sweep:
 				print(f"  {name}: WARNING: not applied, because it has {count} matches"
 				      f" where exactly 1 is expected: /{pattern.regex.pattern}/")
+				for match in itertools.islice(pattern.regex.finditer(result), 3):
+					print(f"    at character {match.start()}: {result[match.start():match.start() + 100]!r}")
 				group_ok = False
 			else:
 				print(f"  {name}: {count}x /{pattern.regex.pattern}/")
+				result = replaced
 		if group_ok:
 			text = result
 		else:
@@ -1227,8 +1236,8 @@ def patch_file(path: Path, file_patterns: list[Pattern | Group], input_type: str
 	<name>.orig-font and is re-read as the input on every run. `input_type`
 	says how a JS file is loaded (see JS_INPUT_TYPES), and is None for any
 	other file; a JS file is left as it was if node does not parse its
-	patched text. Returns True when every pattern matched and the file was
-	written."""
+	patched text. Returns True when every pattern was applied and the file
+	was written."""
 	if not path.is_file():
 		print(f"  {path.name}: missing, skipped")
 		return False
@@ -1255,7 +1264,7 @@ def patch_file(path: Path, file_patterns: list[Pattern | Group], input_type: str
 
 def create_file(path: Path, source: Path, file_patterns: list[Pattern | Group]) -> bool:
 	"""Write the file `path`: the extension file `source` with
-	`file_patterns` applied. Returns True when every pattern matched."""
+	`file_patterns` applied. Returns True when every pattern was applied."""
 	if not source.is_file():
 		print(f"  {path.name}: its source {source.name} is missing, skipped")
 		return False

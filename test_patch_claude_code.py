@@ -145,6 +145,17 @@ def test_pattern_is_applied_only_with_the_expected_number_of_matches() -> None:
 	assert patcher.apply_patterns("t.js", "a;a;", [sweep]) == ("b;b;", True)
 
 
+def test_pattern_with_too_many_matches_is_shown_and_kept_from_the_rest_of_its_group(capsys: pytest.CaptureFixture[str]) -> None:
+	twice = patcher.Pattern(re.compile(r"a"), "bb")
+	after = patcher.Pattern(re.compile(r"b"), "c")
+	assert patcher.apply_patterns("t.js", "a;a;b;", [[twice, after]]) == ("a;a;b;", False)
+	output = capsys.readouterr().out
+	assert "at character 0: 'a;a;b;'" in output
+	assert "at character 2: 'a;b;'" in output
+	# `after` saw the text without `twice`'s replacements, in which its regex matches once.
+	assert "t.js: 1x /b/" in output
+
+
 def syntax_error_on_line(error: str | None, line: int) -> bool:
 	"""Return whether `error`, from js_syntax_error, is a syntax error on
 	line `line`, whatever words node's version puts it in."""
