@@ -18,37 +18,42 @@ them, so its input box can grow wide enough (where the panel has the room) for a
 fit on one row, and, on NixOS, so its native binary can run at all.
 
 VS Code injects the real editor font into every webview as the --vscode-editor-font-family /
---vscode-editor-font-size (px) CSS variables, but the extension overwrites both variables from the
-chat.editor.* settings (defaults: "monospace" / 12px, i.e. Consolas at 12px on Windows), and several
-surfaces hardcode their own sizes besides.
+--vscode-editor-font-size (px) / --vscode-editor-font-weight CSS variables, but the extension
+overwrites all three from the chat.editor.* settings (defaults: "monospace" / 12px / normal, i.e.
+Consolas at 12px on Windows), and several surfaces hardcode their own sizes besides.
 
-This script patches the following files; the comment on each of its patterns tells what that pattern
-changes, and why:
+The comment on each pattern tells what that pattern changes, and why. These are the files that this
+script changes, with the main things that change in each:
 
-  extension.js       - the source of the two font variables (editor.* instead of chat.editor.*); the
-                       model picker and default model that the CLI is launched with (MODEL_LINEUP,
-                       DEFAULT_MODEL), and the order and labels of the model rows that it answers
-                       with; RUNNING_ICON on the tab of a running chat; opening the commit of a
-                       commit link (with commit-links.js, from this script's directory)
+  extension.js       - the source of the editor font variables (editor.* instead of chat.editor.*);
+                       the model picker and default model that the CLI is launched with
+                       (MODEL_LINEUP, DEFAULT_MODEL), and the order and labels of the model rows in
+                       the CLI's answer to initialize() (re-adding Mythos when the CLI hides it);
+                       RUNNING_ICON on the tab of a running chat; opening the commit of a commit
+                       link (with commit-links.js, from this script's directory)
   resources/claude-logo-running.svg
                      - created: the plain logo, spinning
   webview/index.css  - the font size of monospace text, and of chat-font text that some surfaces
-                       shrink; Inter Display, ahead of the chat font; prompts; the text, inline code
-                       and tables of markdown; links; scrollbars; tool calls (the weight of their
-                       names, wrapped Bash commands, counts of hidden lines); selectable text in
+                       shrink; Inter Display, ahead of the chat font; the colors of the user's
+                       prompts in the chat; the text of assistant replies; the inline code and
+                       tables of markdown; the underlines of links in markdown; VS Code's scrollbars
+                       instead of Chrome's; tool calls (the weight of their names, wrapped Bash and
+                       PowerShell commands, counts of hidden lines); selectable text in
                        AskUserQuestion prompts; the background-task indicators; the width of the
-                       input box
-  webview/monaco.css - the font of code in Monaco's hovers and select boxes
+                       input box and of the permission prompts
+  webview/monaco.css - the editor font for code in Monaco's hovers and in its select boxes'
+                       dropdowns
   webview/index.js   - the font family of the Monaco diff editors; the model picker's rows; the
-                       tokens-in-context count; prompts (not pinned, and shown in full); counts of
-                       hidden lines in tool calls; copying as markdown (with copy-as-markdown.js,
-                       from this script's directory); commit links (with commit-links.js);
-                       selectable text in AskUserQuestion prompts; the background-task indicators
-                       (in the tab icon, the Agents pill and the spinner row)
+                       tokens-in-context count; the user's prompts in the chat (not pinned, and
+                       shown in full); counts of hidden lines in tool calls; copying as markdown
+                       (with copy-as-markdown.js, from this script's directory); commit links (with
+                       commit-links.js); selectable text in AskUserQuestion prompts; the
+                       background-task indicators (in the tab icon, the Agents pill and the spinner
+                       row)
   resources/native-binary/claude
-                     - on NixOS only: point its ELF interpreter at the system's dynamic loader
-                       (taken from /run/current-system/sw/bin/sh), since the FHS loader it expects
-                       (e.g. /lib64/ld-linux-x86-64.so.2) does not exist there
+                     - on NixOS only: its ELF interpreter, which becomes the system's dynamic loader
+                       (taken from /run/current-system/sw/bin/sh), since the FHS loader that the
+                       binary expects (e.g. /lib64/ld-linux-x86-64.so.2) does not exist there
 
 There is no load-time integrity check on these files (VS Code verifies extension signatures only at
 install time), so changing them where they are installed is sufficient. The pristine originals are
@@ -339,8 +344,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# the plain editor size.
 			Pattern(re.compile(r"--app-monospace-font-size-small:[^;}]+"),
 			        "--app-monospace-font-size-small:" + EDITOR_SIZE, sweep=True),
-			# Sweep: any rule that combines the monospace family with a smaller font-size gets the
-			# editor size instead, in both declaration orders (family first, then size first).
+			# Sweep: any rule that combines the monospace family with a smaller font-size (as for
+			# tool IN/OUT rows, markdown code blocks, slash-command echoes, permission requests and
+			# MCP dialogs) gets the editor size instead, in both declaration orders (family first,
+			# then size first).
 			Pattern(re.compile("(" + MONO_FAMILY + r"[^}]*?)" + FONT_SIZE + SMALL_SIZE + r"(?=[;}])"),
 			        r"\1font-size:" + EDITOR_SIZE, sweep=True),
 			Pattern(re.compile(FONT_SIZE + SMALL_SIZE + r"(;[^}]*?" + MONO_FAMILY + r")"),
@@ -549,7 +556,8 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 		],
 		"webview/monaco.css": [
 			# Monaco's font for code in its hovers and in the descriptions in its select boxes'
-			# dropdowns.
+			# dropdowns: put the editor font family ahead of Monaco's own list, as everywhere else
+			# in the webview.
 			Pattern(re.compile(r"--monaco-monospace-font:"),
 			        "--monaco-monospace-font:" + EDITOR_FAMILY + ",", sweep=True),
 		],
