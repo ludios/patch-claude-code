@@ -1,185 +1,128 @@
 #!/usr/bin/env python3
-"""Patch the Claude Code VS Code extension so every monospace surface in its
-chat follows the user's editor.fontFamily setting, and every such surface
-except most inline code in markdown and the monospace text after the tool
-name in tool call headers (and elsewhere with its CSS class) follows
-editor.fontSize too, so its model picker offers a fixed lineup of models, so
-its input footer shows how many tokens are in context, so a prompt stands
-out, is shown in full, and scrolls with the rest of the chat instead of
-staying pinned to its top, so its chat-font text is set in Inter Display
-(where that is installed), so the text of assistant replies (and the inline
-code in all of the chat's markdown) is restyled for easier reading, so its
-markdown tables look less cramped, so its scrollbars look like VS Code's
-own, so a Bash (or PowerShell) tool call's command wraps
-instead of being cut off at the edge, so a tool call's clipped plain-text
-input or output says how many lines it hides instead of fading out, so
-copying text from the chat gives markdown, so the question tabs, question,
-options and option preview of a pending AskUserQuestion prompt can be
-selected, so a click on a commit ID in the chat shows that commit, so a
-chat's editor tab shows a spinning logo while its session runs (background
-tasks included), so its input footer counts the running background tasks
-that are not agents, so the chat keeps a spinner after a turn while
-background tasks run, naming them, so its input box can grow wide enough
-(where the panel has the room) for all of its footer to fit on one row,
-and, on NixOS, so its native binary can run at all.
+"""Patch the Claude Code VS Code extension so every monospace surface in its chat follows the user's
+editor.fontFamily setting, and every such surface except most inline code in markdown and the
+monospace text after the tool name in tool call headers (and elsewhere with its CSS class) follows
+editor.fontSize too, so its model picker offers a fixed lineup of models, so its input footer shows
+how many tokens are in context, so a prompt stands out, is shown in full, and scrolls with the rest
+of the chat instead of staying pinned to its top, so its chat-font text is set in Inter Display
+(where that is installed), so the text of assistant replies (and the inline code in all of the
+chat's markdown) is restyled for easier reading, so its markdown tables look less cramped, so its
+scrollbars look like VS Code's own, so a Bash (or PowerShell) tool call's command wraps instead of
+being cut off at the edge, so a tool call's clipped plain-text input or output says how many lines
+it hides instead of fading out, so copying text from the chat gives markdown, so the question tabs,
+question, options and option preview of a pending AskUserQuestion prompt can be selected, so a click
+on a commit ID in the chat shows that commit, so a chat's editor tab shows a spinning logo while its
+session runs (background tasks included), so its input footer counts the running background tasks
+that are not agents, so the chat keeps a spinner after a turn while background tasks run, naming
+them, so its input box can grow wide enough (where the panel has the room) for all of its footer to
+fit on one row, and, on NixOS, so its native binary can run at all.
 
-VS Code injects the real editor font into every webview as the
---vscode-editor-font-family / --vscode-editor-font-size (px) CSS variables,
-but the extension overwrites both variables from the chat.editor.* settings
-(defaults: "monospace" / 12px, i.e. Consolas at 12px on Windows), and several
+VS Code injects the real editor font into every webview as the --vscode-editor-font-family /
+--vscode-editor-font-size (px) CSS variables, but the extension overwrites both variables from the
+chat.editor.* settings (defaults: "monospace" / 12px, i.e. Consolas at 12px on Windows), and several
 surfaces hardcode their own sizes besides. This script patches:
 
-  extension.js       - source that override (and its change listener) from
-                       editor.* instead of chat.editor.*, making the two
-                       variables trustworthy everywhere in the webview;
-                       launch the CLI with MODEL_LINEUP as its model picker
-                       and DEFAULT_MODEL as its default model, and put the
-                       model rows it answers with in lineup order, name-only,
-                       re-adding Mythos when the CLI hides it; give a chat
-                       tab the RUNNING_ICON while its session is running;
-                       have the webview's request to open an address show
-                       the commit instead, for a commit link's address
-                       (with commit-links.js, from this script's
-                       directory)
+  extension.js       - source that override (and its change listener) from editor.* instead of
+                       chat.editor.*, making the two variables trustworthy everywhere in the
+                       webview; launch the CLI with MODEL_LINEUP as its model picker and
+                       DEFAULT_MODEL as its default model, and put the model rows it answers with in
+                       lineup order, name-only, re-adding Mythos when the CLI hides it; give a chat
+                       tab the RUNNING_ICON while its session is running; have the webview's request
+                       to open an address show the commit instead, for a commit link's address (with
+                       commit-links.js, from this script's directory)
   resources/claude-logo-running.svg
                      - created: the plain logo, spinning
-  webview/index.css  - give each monospace rule whose own font-size is
-                       small (under 14px, a fraction of an em, a
-                       percentage, inherit, or the chat font size, possibly
-                       minus some px) var(--vscode-editor-font-size)
-                       instead (tool IN/OUT rows, markdown code blocks,
-                       slash-command echoes, permission requests, pills,
-                       git summaries, changed-file lists, MCP dialogs,
-                       ...);
-                       also bring shrunken chat-font text back to the
-                       normal chat size: the answered-AskUserQuestion
-                       review box; the secondary line under tool headers
-                       ("Answered · N questions", "Added N lines", ...);
-                       and the "[Show Tab]" link in the tool headers of
-                       Claude in Chrome;
-                       set tool names in tool call headers (and the other
-                       labels that share their class, such as "Advisor")
-                       at weight 500 instead of bold, and the monospace
-                       text after them (such as a file link) at the
-                       x-height of the text around it; set off prompts in
-                       the chat (in dark, non-high-contrast themes, with a
-                       colored background
-                       and near-white text); put Inter Display ahead of the
-                       chat font (and give text inputs the page's font, and
-                       the input footer's fixed-width texts tabular
-                       digits); set the text of assistant replies at a line
-                       height of 1.6 (in dark, non-high-contrast themes, in
-                       #bbb, a little dimmer than Dark Modern's text), with
-                       headings at weight 600 instead of bold, with 1em
-                       between adjacent paragraphs that are not in a list
-                       or a quote; set inline code in markdown (in replies,
-                       thinking, compaction summaries, ..., but not in
-                       monospace slash-command results and option
-                       previews) in the color and at the x-height of the
-                       text around it, with no background or padding; draw
-                       markdown tables with slightly brighter lines,
-                       rounded corners, .5em of padding at the left and
-                       right of each cell, and the first lines of a row's
-                       cells on one baseline; in replies, also put 1em of
-                       space above and below each table, like between
-                       paragraphs; draw VS Code's
-                       square scrollbars instead of Chrome's, with vertical ones
-                       14px wide (the editor's default), and keep the fade
-                       at the bottom of the chat off its scrollbar; wrap
-                       the command in a Bash (or PowerShell) tool call's IN
-                       row; show a clipped tool call cell whose text is one
-                       <pre> as exactly 3 lines, without the fade, and
-                       under it, how many more lines it hides (counted by
-                       an effect added in index.js); pulse the dot of the
-                       input footer's Agents pill while it is the running
-                       dot; fit the spinner row that the chat keeps for
-                       background tasks (see index.js) on one line; draw
-                       every link in markdown (commit links included), and
-                       inline code inside such a link, without an
-                       underline, as links that are children of paragraphs
-                       already are (unless VS Code's
-                       accessibility.underlineLinks setting is on);
-                       break the ID of a commit link (see index.js)
-                       across lines only where the ID alone is wider than
-                       the line, so that a table keeps the IDs whole;
-                       make the question (for drags that start in it, once
-                       index.js keeps a press on it from losing the focus)
-                       and option preview of a pending AskUserQuestion
-                       prompt selectable, and its options and question tabs
-                       (once index.js marks them);
-                       raise the maximum width of the input box (and of
-                       the permission prompts) from 680px to 56 times the
-                       chat font size, or 680px if that is wider
-  webview/monaco.css - point --monaco-monospace-font (code in Monaco's
-                       hovers and select boxes) at the editor font
-  webview/index.js   - pass the family variable into the embedded Monaco
-                       diff editors (they already take their size from the
-                       size variable); hide the model picker's Default row,
-                       checking the row the default resolves to instead;
-                       show the tokens in context (e.g. "152k") right of the
-                       input footer's prompt-cache clock; stop pinning each
-                       prompt to the top of the chat while its turn scrolls
-                       by, and show it in full instead of behind "Show
-                       more"; make the component that draws most tool calls'
-                       IN and OUT cells (and the Write tool's preview) count
-                       the lines that it hides; have the webview's own copy
-                       listener make the copy of every selection (not just
-                       of those with math in them), from when the webview
-                       starts, and insert copy-as-markdown.js (from this
-                       script's directory), which replaces the plain text of
-                       such a copy with markdown when the selection includes
-                       rendered markdown (copying commit links as their
-                       text); insert commit-links.js, whose remark plugin
-                       makes each commit ID in the prose and inline code of
-                       markdown with live links a link to COMMIT_SCHEME +
-                       the ID, inside inline code (an ID in prose gets
-                       inline code of its own), keep those addresses through
-                       react-markdown's URL sanitizing, and have a click on
-                       such a link ask the extension to open its address,
-                       and its "Copy Link" copy the ID; mark the options and
-                       question tabs of an AskUserQuestion prompt for the
-                       CSS to make selectable, and have each such option or
-                       tab ignore a click that ends a drag that selected
-                       some of that option's or tab's text, and while a
-                       mouse button is held, have pointing at an option not
-                       switch the option preview to it; have a press on the
-                       prompt's question focus the box that scrolls the
-                       question and its options (so that the prompt's focus
-                       handler does not move the focus away, which would
-                       keep a drag that starts in the question from
-                       selecting its text); keep each session's
-                       background tasks that the CLI counts as activity, and
-                       report a session as running (for its tab icon) while
-                       any of them runs, not just while an agent or a
-                       workflow does, and show the input footer's Agents
-                       pill (which opens the Agent map) also while any of
-                       those tasks that are not agents runs, with their
-                       number in its label; after a turn, while any of those
-                       tasks runs, keep the chat's spinner row, labeled with
-                       their number and descriptions, opening the Agent map
-                       when clicked
+  webview/index.css  - give each monospace rule whose own font-size is small (under 14px, a fraction
+                       of an em, a percentage, inherit, or the chat font size, possibly minus some
+                       px) var(--vscode-editor-font-size) instead (tool IN/OUT rows, markdown code
+                       blocks, slash-command echoes, permission requests, pills, git summaries,
+                       changed-file lists, MCP dialogs, ...); also bring shrunken chat-font text
+                       back to the normal chat size: the answered-AskUserQuestion review box; the
+                       secondary line under tool headers ("Answered · N questions", "Added N lines",
+                       ...); and the "[Show Tab]" link in the tool headers of Claude in Chrome; set
+                       tool names in tool call headers (and the other labels that share their class,
+                       such as "Advisor") at weight 500 instead of bold, and the monospace text
+                       after them (such as a file link) at the x-height of the text around it; set
+                       off prompts in the chat (in dark, non-high-contrast themes, with a colored
+                       background and near-white text); put Inter Display ahead of the chat font
+                       (and give text inputs the page's font, and the input footer's fixed-width
+                       texts tabular digits); set the text of assistant replies at a line height of
+                       1.6 (in dark, non-high-contrast themes, in #bbb, a little dimmer than Dark
+                       Modern's text), with headings at weight 600 instead of bold, with 1em between
+                       adjacent paragraphs that are not in a list or a quote; set inline code in
+                       markdown (in replies, thinking, compaction summaries, ..., but not in
+                       monospace slash-command results and option previews) in the color and at the
+                       x-height of the text around it, with no background or padding; draw markdown
+                       tables with slightly brighter lines, rounded corners, .5em of padding at the
+                       left and right of each cell, and the first lines of a row's cells on one
+                       baseline; in replies, also put 1em of space above and below each table, like
+                       between paragraphs; draw VS Code's square scrollbars instead of Chrome's,
+                       with vertical ones 14px wide (the editor's default), and keep the fade at the
+                       bottom of the chat off its scrollbar; wrap the command in a Bash (or
+                       PowerShell) tool call's IN row; show a clipped tool call cell whose text is
+                       one <pre> as exactly 3 lines, without the fade, and under it, how many more
+                       lines it hides (counted by an effect added in index.js); pulse the dot of the
+                       input footer's Agents pill while it is the running dot; fit the spinner row
+                       that the chat keeps for background tasks (see index.js) on one line; draw
+                       every link in markdown (commit links included), and inline code inside such a
+                       link, without an underline, as links that are children of paragraphs already
+                       are (unless VS Code's accessibility.underlineLinks setting is on); break the
+                       ID of a commit link (see index.js) across lines only where the ID alone is
+                       wider than the line, so that a table keeps the IDs whole; make the question
+                       (for drags that start in it, once index.js keeps a press on it from losing
+                       the focus) and option preview of a pending AskUserQuestion prompt selectable,
+                       and its options and question tabs (once index.js marks them); raise the
+                       maximum width of the input box (and of the permission prompts) from 680px to
+                       56 times the chat font size, or 680px if that is wider
+  webview/monaco.css - point --monaco-monospace-font (code in Monaco's hovers and select boxes) at
+                       the editor font
+  webview/index.js   - pass the family variable into the embedded Monaco diff editors (they already
+                       take their size from the size variable); hide the model picker's Default row,
+                       checking the row the default resolves to instead; show the tokens in context
+                       (e.g. "152k") right of the input footer's prompt-cache clock; stop pinning
+                       each prompt to the top of the chat while its turn scrolls by, and show it in
+                       full instead of behind "Show more"; make the component that draws most tool
+                       calls' IN and OUT cells (and the Write tool's preview) count the lines that
+                       it hides; have the webview's own copy listener make the copy of every
+                       selection (not just of those with math in them), from when the webview
+                       starts, and insert copy-as-markdown.js (from this script's directory), which
+                       replaces the plain text of such a copy with markdown when the selection
+                       includes rendered markdown (copying commit links as their text); insert
+                       commit-links.js, whose remark plugin makes each commit ID in the prose and
+                       inline code of markdown with live links a link to COMMIT_SCHEME + the ID,
+                       inside inline code (an ID in prose gets inline code of its own), keep those
+                       addresses through react-markdown's URL sanitizing, and have a click on such a
+                       link ask the extension to open its address, and its "Copy Link" copy the ID;
+                       mark the options and question tabs of an AskUserQuestion prompt for the CSS
+                       to make selectable, and have each such option or tab ignore a click that ends
+                       a drag that selected some of that option's or tab's text, and while a mouse
+                       button is held, have pointing at an option not switch the option preview to
+                       it; have a press on the prompt's question focus the box that scrolls the
+                       question and its options (so that the prompt's focus handler does not move
+                       the focus away, which would keep a drag that starts in the question from
+                       selecting its text); keep each session's background tasks that the CLI counts
+                       as activity, and report a session as running (for its tab icon) while any of
+                       them runs, not just while an agent or a workflow does, and show the input
+                       footer's Agents pill (which opens the Agent map) also while any of those
+                       tasks that are not agents runs, with their number in its label; after a turn,
+                       while any of those tasks runs, keep the chat's spinner row, labeled with
+                       their number and descriptions, opening the Agent map when clicked
   resources/native-binary/claude
-                     - on NixOS only: point its ELF interpreter at the
-                       system's dynamic loader (taken from
-                       /run/current-system/sw/bin/sh), since the FHS loader
-                       it expects (e.g. /lib64/ld-linux-x86-64.so.2) does
-                       not exist there
+                     - on NixOS only: point its ELF interpreter at the system's dynamic loader
+                       (taken from /run/current-system/sw/bin/sh), since the FHS loader it expects
+                       (e.g. /lib64/ld-linux-x86-64.so.2) does not exist there
 
-There is no load-time integrity check on these files (VS Code verifies
-extension signatures only at install time), so changing them where they are
-installed is sufficient. The pristine originals are kept as .orig-font
-backups and re-read as the input on every run, so re-running (even with
-newly added patterns) is idempotent. Every file is written whole to a
-.patching file and then renamed into place, so an interrupted run leaves no
-half-written file (in particular, no truncated backup). A patched JS file
-is written only if node (which must be on the PATH) does not find a syntax
-error in it; otherwise, the file stays as it was before the run. Re-run
-after every
-extension update, then reload the VS Code window; run with --undo to
-restore the originals and delete the created files. The native binary gets
-no backup (it is ~300 MB) and --undo leaves its interpreter alone, since
-the binary cannot run on NixOS without it. Pass --no-mythos to leave Mythos
-out of the model lineup, for accounts without access to it.
+There is no load-time integrity check on these files (VS Code verifies extension signatures only at
+install time), so changing them where they are installed is sufficient. The pristine originals are
+kept as .orig-font backups and re-read as the input on every run, so re-running (even with newly
+added patterns) is idempotent. Every file is written whole to a .patching file and then renamed into
+place, so an interrupted run leaves no half-written file (in particular, no truncated backup). A
+patched JS file is written only if node (which must be on the PATH) does not find a syntax error in
+it; otherwise, the file stays as it was before the run. Re-run after every extension update, then
+reload the VS Code window; run with --undo to restore the originals and delete the created files.
+The native binary gets no backup (it is ~300 MB) and --undo leaves its interpreter alone, since the
+binary cannot run on NixOS without it. Pass --no-mythos to leave Mythos out of the model lineup, for
+accounts without access to it.
 
 Usage: patch-claude-code [--undo] [--no-mythos]
 """
@@ -199,82 +142,72 @@ from pathlib import Path
 EXTENSIONS_ROOT = Path.home() / ".vscode-server" / "extensions"
 EXTENSION_GLOB  = "anthropic.claude-code-*"
 BACKUP_SUFFIX   = ".orig-font"
-# The suffix of the file that new contents are written to before it is
-# renamed over the file it replaces.
+# The suffix of the file that new contents are written to before it is renamed over the file it
+# replaces.
 TEMP_SUFFIX     = ".patching"
 NATIVE_BINARY   = "resources/native-binary/claude"
 # Any system binary will do; its interpreter is the current glibc's loader.
 NIXOS_LOADER_DONOR = "/run/current-system/sw/bin/sh"
-# The file name of the tab icon this script adds to the extension's
-# resources/, for a chat whose session is running.
+# The file name of the tab icon this script adds to the extension's resources/, for a chat whose
+# session is running.
 RUNNING_ICON = "claude-logo-running.svg"
-# The script that makes copying from the chat give markdown: a JS function
-# expression, which index.js gets along with a call to it.
+# The script that makes copying from the chat give markdown: a JS function expression, which
+# index.js gets along with a call to it.
 COPY_AS_MARKDOWN = Path(__file__).resolve().with_name("copy-as-markdown.js")
-# The script that makes each commit ID in the chat a link that shows the
-# commit: a JS function expression, which index.js and extension.js each
-# get along with a call to it with COMMIT_SCHEME.
+# The script that makes each commit ID in the chat a link that shows the commit: a JS function
+# expression, which index.js and extension.js each get along with a call to it with COMMIT_SCHEME.
 COMMIT_LINKS = Path(__file__).resolve().with_name("commit-links.js")
 # The scheme of the addresses of the links that COMMIT_LINKS makes.
 COMMIT_SCHEME = "git-commit:"
-# {relative path: how the file is loaded, as a value of node's --input-type}
-# for each JS file that this script patches. The webview loads index.js by
-# a <script type="module">; VS Code loads extension.js as CommonJS.
+# {relative path: how the file is loaded, as a value of node's --input-type} for each JS file that
+# this script patches. The webview loads index.js by a <script type="module">; VS Code loads
+# extension.js as CommonJS.
 JS_INPUT_TYPES = {"webview/index.js": "module", "extension.js": "commonjs"}
 
 EDITOR_SIZE   = "var(--vscode-editor-font-size,12px)"
 EDITOR_FAMILY = "var(--vscode-editor-font-family)"
-# The font the chat's text is set in, ahead of the chat font: Inter Display,
-# under both the name "InterDisplay" and its family name "Inter Display"
-# (the only one of the two that Chrome on Linux matches). It must be
-# installed where VS Code draws its window (with Remote SSH, the client);
-# where it is not, the chat font is used.
+# The font the chat's text is set in, ahead of the chat font: Inter Display, under both the name
+# "InterDisplay" and its family name "Inter Display" (the only one of the two that Chrome on Linux
+# matches). It must be installed where VS Code draws its window (with Remote SSH, the client); where
+# it is not, the chat font is used.
 TEXT_FONT = 'InterDisplay,"Inter Display"'
-# A selector for assistant replies, and one (in an re.subn replacement
-# string, with the markdown component's CSS-module hash as group 2) for the
-# text in them.
+# A selector for assistant replies, and one (in an re.subn replacement string, with the markdown
+# component's CSS-module hash as group 2) for the text in them.
 REPLY      = "[data-testid=assistant-message]"
 REPLY_TEXT = REPLY + r">.root_\2"
-# CSS declarations that set an element's text (such as text in the editor
-# font) at the x-height of its parent's font, whatever the fonts of the
-# two: in a font-size, ex is the x-height of the parent's font, and
-# font-size-adjust:.5 scales the element's font so that its x-height is
-# half of the element's computed font-size. In a line of text, such an
-# element can make the line taller than the others, unless it also gets a
-# line height of 1.
+# CSS declarations that set an element's text (such as text in the editor font) at the x-height of
+# its parent's font, whatever the fonts of the two: in a font-size, ex is the x-height of the
+# parent's font, and font-size-adjust:.5 scales the element's font so that its x-height is half of
+# the element's computed font-size. In a line of text, such an element can make the line taller than
+# the others, unless it also gets a line height of 1.
 PARENT_X_HEIGHT = "font-size:2ex;font-size-adjust:.5"
-# The color of the lines of markdown tables: the input box's border color
-# with 10% of the theme's text color mixed in, so a little more visible.
+# The color of the lines of markdown tables: the input box's border color with 10% of the theme's
+# text color mixed in, so a little more visible.
 TABLE_LINE = "color-mix(in srgb,var(--app-input-border),var(--app-primary-foreground) 10%)"
-# The input box's stock maximum width, and the one that replaces it: 56
-# times the chat font size (840px at 15px), or the stock width if that is
-# wider (as with a chat font under about 12.1px).
+# The input box's stock maximum width, and the one that replaces it: 56 times the chat font size
+# (840px at 15px), or the stock width if that is wider (as with a chat font under about 12.1px).
 STOCK_INPUT_WIDTH = "680px"
 INPUT_WIDTH       = "max(" + STOCK_INPUT_WIDTH + ",calc(56*var(--vscode-chat-font-size,13px)))"
-# A CSS condition for browsers that draw scrollbars by ::-webkit-scrollbar
-# rules, like Chrome (and so VS Code) does.
+# A CSS condition for browsers that draw scrollbars by ::-webkit-scrollbar rules, like Chrome (and
+# so VS Code) does.
 WEBKIT_SCROLLBARS = "@supports selector(::-webkit-scrollbar)"
-# A JS function of a session's pccTasks (see index.js) that returns the
-# label of the chat's spinner row while those tasks run, such as
-# "2 background tasks: Review commit 6e3d7a7 · Watch CI" (naming the tasks
-# that have a description), or false when there are none.
+# A JS function of a session's pccTasks (see index.js) that returns the label of the chat's spinner
+# row while those tasks run, such as "2 background tasks: Review commit 6e3d7a7 · Watch CI" (naming
+# the tasks that have a description), or false when there are none.
 TASKS_LABEL = (
 	'(pccTasks)=>pccTasks.length>0'
 	'&&`${pccTasks.length} background ${pccTasks.length===1?"task":"tasks"}`'
 	'+pccTasks.map((pccTask)=>pccTask.description).filter(Boolean)'
 	'.map((description,index)=>(index>0?" · ":": ")+description).join("")'
 )
-# A JS function that takes the click handler of an element whose text is
-# to be selectable (or undefined, for no handler), and returns the React
-# props (or undefined) that give the element that handler and the
-# data-pcc-selectable attribute (which the CSS makes selectable). The
-# handler is not called for a click that ends a drag that selected text
-# in the element: one whose pointer moved more than 4px since it was
-# pressed on the element, while a selection that is not collapsed takes
-# in some of the element. (Chrome starts selecting text on any movement
-# of a pressed pointer, so a click whose pointer wobbles a little is
-# still a click.) A click that no pointer made (event.detail 0: by the
-# keyboard or by click()) is always passed on.
+# A JS function that takes the click handler of an element whose text is to be selectable (or
+# undefined, for no handler), and returns the React props (or undefined) that give the element that
+# handler and the data-pcc-selectable attribute (which the CSS makes selectable). The handler is not
+# called for a click that ends a drag that selected text in the element: one whose pointer moved
+# more than 4px since it was pressed on the element, while a selection that is not collapsed takes
+# in some of the element. (Chrome starts selecting text on any movement of a pressed pointer, so a
+# click whose pointer wobbles a little is still a click.) A click that no pointer made (event.detail
+# 0: by the keyboard or by click()) is always passed on.
 SELECTABLE_CLICK = (
 	'(handler)=>handler&&{"data-pcc-selectable":"",'
 	'onMouseDown:(event)=>{event.currentTarget.pccPressedAt=[event.clientX,event.clientY]},'
@@ -291,19 +224,17 @@ MONACO_FONT_FAMILY = (
 
 # The chat font size variable, with or without a fallback value.
 CHAT_SIZE = r"var\(--vscode-chat-font-size(?:,[^)]*)?\)"
-# A font-size value that the webview uses for text no larger than its
-# usual text: relative (em/%), sub-14px, inherit, or CHAT_SIZE, possibly
-# minus some px. Larger sizes (14px and up for section titles and
-# decorations, CHAT_SIZE plus some px) are deliberately left alone.
+# A font-size value that the webview uses for text no larger than its usual text: relative (em/%),
+# sub-14px, inherit, or CHAT_SIZE, possibly minus some px. Larger sizes (14px and up for section
+# titles and decorations, CHAT_SIZE plus some px) are deliberately left alone.
 SMALL_SIZE = (
 	r"(?:\.\d+em|(?:1[0-3]|[1-9])px|\d{1,2}(?:\.\d+)?%|inherit"
 	r"|" + CHAT_SIZE + r"|calc\(" + CHAT_SIZE + r" - \d+px\))"
 )
-# A font-size declaration, not the end of a custom property's name such
-# as --app-monospace-font-size.
+# A font-size declaration, not the end of a custom property's name such as
+# --app-monospace-font-size.
 FONT_SIZE = r"(?<![\w-])font-size:"
-# The two custom properties the webview's monospace rules take their
-# font-family from.
+# The two custom properties the webview's monospace rules take their font-family from.
 MONO_FAMILY = r"var\(--app-(?:monospace-font-family|font-family-mono)\)"
 
 # The model picker's rows, in order, as (model ID, label).
@@ -315,33 +246,30 @@ MODEL_LINEUP = [
 	("claude-opus-4-8",  "Opus 4.8"),
 	("claude-opus-4-6",  "Opus 4.6"),
 ]
-# The model a session uses when no model is set, instead of the CLI's
-# account-dependent default.
+# The model a session uses when no model is set, instead of the CLI's account-dependent default.
 DEFAULT_MODEL = "claude-opus-5-5"
-# {model ID: model ID} of lineup rows built when the CLI leaves them out,
-# and the lineup row each copies its picker fields (supportedEffortLevels,
-# supportsFastMode and the other supports* fields) from. For each pair,
-# the CLI's model catalog gives both models the same values in those
-# fields. The CLI hides Mythos whenever it lacks the server's model list.
+# {model ID: model ID} of lineup rows built when the CLI leaves them out, and the lineup row each
+# copies its picker fields (supportedEffortLevels, supportsFastMode and the other supports* fields)
+# from. For each pair, the CLI's model catalog gives both models the same values in those fields.
+# The CLI hides Mythos whenever it lacks the server's model list.
 STAND_INS = {MYTHOS: "claude-fable-5-2"}
 
 
 def js_literal(value: object) -> str:
-	"""Return `value` as a compact JSON (hence JS) literal that is also safe
-	to use verbatim in an re.subn replacement string."""
+	"""Return `value` as a compact JSON (hence JS) literal that is also safe to use verbatim in an
+	re.subn replacement string."""
 	literal = json.dumps(value, separators=(",", ":"))
 	assert "\\" not in literal, literal
 	return literal
 
 
 def cli_settings(lineup: list[tuple[str, str]]) -> str:
-	"""Return, as a JS literal, the CLI settings that make DEFAULT_MODEL the
-	default (an explicitly set model still wins) and whose modelPicker
-	replaces the picker's built-in rows with `lineup`, (model ID, label)
-	pairs in order. The CLI keeps its Default row in front of them, drops
-	the rows the account can't use (and Mythos whenever it lacks the
-	server's model list), appends the session's model when it is not among
-	them, and describes each lineup row as "Custom model (<ID>)"."""
+	"""Return, as a JS literal, the CLI settings that make DEFAULT_MODEL the default (an explicitly
+	set model still wins) and whose modelPicker replaces the picker's built-in rows with `lineup`,
+	(model ID, label) pairs in order. The CLI keeps its Default row in front of them, drops the rows
+	the account can't use (and Mythos whenever it lacks the server's model list), appends the
+	session's model when it is not among them, and describes each lineup row as "Custom model
+	(<ID>)"."""
 	options = [{"model": model, "label": label} for model, label in lineup]
 	return js_literal({
 		"env":         {"ANTHROPIC_DEFAULT_MODEL": DEFAULT_MODEL},
@@ -350,15 +278,14 @@ def cli_settings(lineup: list[tuple[str, str]]) -> str:
 
 
 def models_fixup(lineup: list[tuple[str, str]]) -> str:
-	"""Return a JS function expression mapping the CLI's initialize response
-	to one whose models are the Default row, then a row per `lineup` entry
-	((model ID, label) pairs) in order, then any other rows the CLI added.
-	Lineup rows get their label and no description, so the picker shows
-	just their names. A lineup row the CLI left out is built from its
-	STAND_INS row, unless the CLI listed it as unavailable."""
+	"""Return a JS function expression mapping the CLI's initialize response to one whose models are
+	the Default row, then a row per `lineup` entry ((model ID, label) pairs) in order, then any
+	other rows the CLI added. Lineup rows get their label and no description, so the picker shows
+	just their names. A lineup row the CLI left out is built from its STAND_INS row, unless the CLI
+	listed it as unavailable."""
 	stand_ins = {model: STAND_INS[model] for model, _ in lineup if model in STAND_INS}
-	# Besides the lineup rows, the CLI lists only the Default row and the
-	# session's model, so a stand-in copied from any other row would vanish.
+	# Besides the lineup rows, the CLI lists only the Default row and the session's model, so a
+	# stand-in copied from any other row would vanish.
 	assert set(stand_ins.values()) <= {model for model, _ in lineup}, stand_ins
 	return (
 		"(r)=>{let m=r?.models;if(!Array.isArray(m))return r;"
@@ -373,23 +300,21 @@ def models_fixup(lineup: list[tuple[str, str]]) -> str:
 
 
 def non_agent_tasks(session: str) -> str:
-	"""Return a JS expression for how many of the pccTasks (see index.js) of
-	the session that the JS expression `session` gives are not agents."""
+	"""Return a JS expression for how many of the pccTasks (see index.js) of the session that the JS
+	expression `session` gives are not agents."""
 	return session + '.pccTasks.value.filter((pccTask)=>pccTask.type!=="local_agent").length'
 
 
 def count_hidden_lines(cell: str) -> str:
-	"""Return a JS effect callback for a tool call's clipped cell. While the
-	cell hides N lines of its text, the callback keeps the data-pcc-more
-	attribute of the cell's parent (a tool row, or for the Write tool, the
-	tool body) set to "(N more lines)"; while the cell hides none, it keeps
-	the attribute absent. `cell` is a JS expression for the cell element,
-	evaluated when the effect runs. Only a cell whose text is a single <pre>
-	(the cell's only child, or its only child's only child) is counted,
-	with lines as tall as that <pre>'s line height. When cleaned
-	up, the effect removes the attribute only if the cell has left the
-	document; otherwise, the effect is about to run again for the cell's
-	new children, and keeping the attribute stops the count from blinking."""
+	"""Return a JS effect callback for a tool call's clipped cell. While the cell hides N lines of
+	its text, the callback keeps the data-pcc-more attribute of the cell's parent (a tool row, or
+	for the Write tool, the tool body) set to "(N more lines)"; while the cell hides none, it keeps
+	the attribute absent. `cell` is a JS expression for the cell element, evaluated when the effect
+	runs. Only a cell whose text is a single <pre> (the cell's only child, or its only child's only
+	child) is counted, with lines as tall as that <pre>'s line height. When cleaned up, the effect
+	removes the attribute only if the cell has left the document; otherwise, the effect is about to
+	run again for the cell's new children, and keeping the attribute stops the count from
+	blinking."""
 	return (
 		f"()=>{{let pccCell={cell},pccRow=pccCell?.parentElement;if(!pccRow)return;"
 		"let pccCount=()=>{"
@@ -412,27 +337,23 @@ Replacement = str | Callable[[re.Match[str]], str]
 
 @dataclass(frozen=True)
 class Pattern:
-	"""One change to a file's text: each match of `regex` is replaced by
-	`replacement`. `regex` must match exactly once, unless `sweep` is set
-	(for a change that is meant for every place of some kind, however many
-	such places there are); then, it must match at least once. A pattern
-	whose regex matches any other number of times is not applied (see
-	apply_patterns)."""
+	"""One change to a file's text: each match of `regex` is replaced by `replacement`. `regex` must
+	match exactly once, unless `sweep` is set (for a change that is meant for every place of some
+	kind, however many such places there are); then, it must match at least once. A pattern whose
+	regex matches any other number of times is not applied (see apply_patterns)."""
 	regex:       re.Pattern[str]
 	replacement: Replacement
 	sweep:       bool = False
 
 
-# Patterns that depend on each other, such as one that adds a variable and
-# others that read it, so that a file must get either all of them or none
-# (see apply_patterns).
+# Patterns that depend on each other, such as one that adds a variable and others that read it, so
+# that a file must get either all of them or none (see apply_patterns).
 Group = list[Pattern]
 
 
 def widen_to_input_width(class_name: str) -> Pattern:
-	"""Return a pattern that replaces STOCK_INPUT_WIDTH with INPUT_WIDTH as
-	the max-width of the CSS rule for just the CSS-module class
-	`class_name` (such as "inputWrapper", for the class
+	"""Return a pattern that replaces STOCK_INPUT_WIDTH with INPUT_WIDTH as the max-width of the CSS
+	rule for just the CSS-module class `class_name` (such as "inputWrapper", for the class
 	"inputWrapper_<hash>")."""
 	assert re.fullmatch(r"\w+", class_name), class_name
 	return Pattern(re.compile(r"((?<=\})\." + class_name + r"_[\w-]+\{[^}]*?(?<![\w-])max-width:)"
@@ -441,165 +362,133 @@ def widen_to_input_width(class_name: str) -> Pattern:
 
 
 def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
-	"""Return {relative file path: [pattern or group of patterns]} for one
-	extension directory. `mythos` says whether the model lineup includes
-	Mythos."""
+	"""Return {relative file path: [pattern or group of patterns]} for one extension directory.
+	`mythos` says whether the model lineup includes Mythos."""
 	lineup = [entry for entry in MODEL_LINEUP if mythos or entry[0] != MYTHOS]
 	copy_as_markdown = COPY_AS_MARKDOWN.read_text(encoding="utf-8")
 	commit_links     = COMMIT_LINKS.read_text(encoding="utf-8")
 	scheme           = js_literal(COMMIT_SCHEME)
 	return {
 		"webview/index.css": [
-			# Every rule that uses the chat font (the page's, which the rest
-			# of the text inherits, and those of buttons, menus and headers)
-			# puts TEXT_FONT ahead of it.
+			# Every rule that uses the chat font (the page's, which the rest of the text inherits,
+			# and those of buttons, menus and headers) puts TEXT_FONT ahead of it.
 			Pattern(re.compile(r"(?<![\w-])font-family:var\(--vscode-chat-font-family\)"),
 			        "font-family:" + TEXT_FONT + ",var(--vscode-chat-font-family)", sweep=True),
-			# Form controls don't inherit the page's font, and some of the
-			# webview's (such as the session list's search box) set none, so
-			# they were in Chrome's default control font. Make them inherit
-			# it, after the page's rule; rules that set a control's font,
-			# all more specific, still win.
+			# Form controls don't inherit the page's font, and some of the webview's (such as the
+			# session list's search box) set none, so they were in Chrome's default control font.
+			# Make them inherit it, after the page's rule; rules that set a control's font, all more
+			# specific, still win.
 			Pattern(re.compile(r"((?<=\})body\{[^}]*font-family:[^}]*\})"),
 			        r"\1input,textarea,select{font-family:inherit}"),
-			# The input footer's fixed-width texts (spans that it re-fits
-			# its items around only when their length changes) get tabular
-			# digits only inside its indicators, so with TEXT_FONT's
-			# proportional digits, the tokens-in-context count (see
-			# index.js), which is outside them, changed width without the
-			# footer re-fitting. Give every fixed-width text tabular digits.
+			# The input footer's fixed-width texts (spans that it re-fits its items around only when
+			# their length changes) get tabular digits only inside its indicators, so with
+			# TEXT_FONT's proportional digits, the tokens-in-context count (see index.js), which is
+			# outside them, changed width without the footer re-fitting. Give every fixed-width text
+			# tabular digits.
 			Pattern(re.compile(r"(span\.indicator_[\w-]+ span\[data-footer-fixed-width\]\{[^}]*\})"),
 			        r"\1[data-footer-fixed-width]{font-variant-numeric:tabular-nums}"),
-			# The input box was at most STOCK_INPUT_WIDTH wide. At that
-			# width, with the tokens-in-context count and the Agents pill's
-			# task count (see index.js) and a 15px chat font, the input
-			# footer replaced the Agents pill's label with an icon and
-			# moved the model pill down to a row of its own. Allow the box
-			# INPUT_WIDTH, which grows with the chat font size, as the
-			# footer's texts do. The box is capped both by its absolutely
-			# positioned container and by its own wrapper inside that, so
-			# the two rules are widened together or not at all. The
-			# permission prompts, which replace the box inside the same
+			# The input box was at most STOCK_INPUT_WIDTH wide. At that width, with the
+			# tokens-in-context count and the Agents pill's task count (see index.js) and a 15px
+			# chat font, the input footer replaced the Agents pill's label with an icon and moved
+			# the model pill down to a row of its own. Allow the box INPUT_WIDTH, which grows with
+			# the chat font size, as the footer's texts do. The box is capped both by its absolutely
+			# positioned container and by its own wrapper inside that, so the two rules are widened
+			# together or not at all. The permission prompts, which replace the box inside the same
 			# container, get the same width.
 			[widen_to_input_width("inputContainer"), widen_to_input_width("inputWrapper")],
 			widen_to_input_width("permissionsContainer"),
-			# The "small monospace" size (branch pills, changed-file lists,
-			# git summaries) becomes the plain editor size.
+			# The "small monospace" size (branch pills, changed-file lists, git summaries) becomes
+			# the plain editor size.
 			Pattern(re.compile(r"--app-monospace-font-size-small:[^;}]+"),
 			        "--app-monospace-font-size-small:" + EDITOR_SIZE, sweep=True),
-			# Sweep: any rule that combines the monospace family with a
-			# smaller font-size gets the editor size instead, in both
-			# declaration orders (family first, then size first).
+			# Sweep: any rule that combines the monospace family with a smaller font-size gets the
+			# editor size instead, in both declaration orders (family first, then size first).
 			Pattern(re.compile("(" + MONO_FAMILY + r"[^}]*?)" + FONT_SIZE + SMALL_SIZE + r"(?=[;}])"),
 			        r"\1font-size:" + EDITOR_SIZE, sweep=True),
 			Pattern(re.compile(FONT_SIZE + SMALL_SIZE + r"(;[^}]*?" + MONO_FAMILY + r")"),
 			        "font-size:" + EDITOR_SIZE + r"\1", sweep=True),
-			# The read-only "Answered · N questions" review reuses the
-			# question prompt's .95em/.9em/.85em text, which is sized for
-			# the prompt's 1.1em container but renders tiny inside a 1em
-			# tool body. Append a rule giving the review's text the normal
-			# chat size; the CSS-module hash is captured from the reviewBody
-			# rule, since it changes between versions.
+			# The read-only "Answered · N questions" review reuses the question prompt's
+			# .95em/.9em/.85em text, which is sized for the prompt's 1.1em container but renders
+			# tiny inside a 1em tool body. Append a rule giving the review's text the normal chat
+			# size; the CSS-module hash is captured from the reviewBody rule, since it changes
+			# between versions.
 			Pattern(re.compile(r"(\.reviewBody_([\w-]+)\{[^}]*\})"),
 			        r"\1.reviewBody_\2 :is(.questionTextLarge_\2,.optionLabel_\2,"
 			        r".optionDescription_\2){font-size:1em}"),
-			# The webview's root sets user-select:none, and only some parts
-			# under it (such as the chat's messages) set it back to text, so
-			# no text that a pending AskUserQuestion prompt shows (its
-			# question tabs, question, options and option preview) could be
-			# selected. Make its question and option preview selectable (a
-			# drag that starts in the question also needs the index.js
-			# pattern that makes the question's scroll box focusable), and
-			# every element that index.js marks with data-pcc-selectable (its
-			# options and question tabs, whose clicks it makes ignore drags
-			# that select text; see SELECTABLE_CLICK). So if an update breaks
-			# one of those index.js patterns, its elements stay unselectable,
-			# instead of becoming selectable with a drag in them acting as a
-			# click on them. The CSS-module hash
-			# is captured from the reviewBody rule, as above.
+			# The webview's root sets user-select:none, and only some parts under it (such as the
+			# chat's messages) set it back to text, so no text that a pending AskUserQuestion prompt
+			# shows (its question tabs, question, options and option preview) could be selected.
+			# Make its question and option preview selectable (a drag that starts in the question
+			# also needs the index.js pattern that makes the question's scroll box focusable), and
+			# every element that index.js marks with data-pcc-selectable (its options and question
+			# tabs, whose clicks it makes ignore drags that select text; see SELECTABLE_CLICK). So
+			# if an update breaks one of those index.js patterns, its elements stay unselectable,
+			# instead of becoming selectable with a drag in them acting as a click on them. The
+			# CSS-module hash is captured from the reviewBody rule, as above.
 			Pattern(re.compile(r"(\.reviewBody_([\w-]+)\{[^}]*\})"),
 			        r"\1:is(.questionHeader_\2,.previewPane_\2,[data-pcc-selectable]){user-select:text}"),
-			# The secondary line under tool headers ("Answered · N
-			# questions", "Added N lines", tool descriptions, "Edit failed",
-			# ...) is shrunk to .85em; give it the normal chat size.
+			# The secondary line under tool headers ("Answered · N questions", "Added N lines", tool
+			# descriptions, "Edit failed", ...) is shrunk to .85em; give it the normal chat size.
 			Pattern(re.compile(r"(\.secondaryLine_[\w-]+\{[^}]*?)" + FONT_SIZE + r"[^;}]+"),
 			        r"\1font-size:1em"),
-			# The monospace text after the tool name in tool call headers
-			# (a file path or a URL, often as a link, a search pattern, a
-			# task ID, ...; the chat-font text there, such as Bash's
-			# description, has another class) is at the editor size (made
-			# so by the sweep above), so next to the tool name, it could
-			# look smaller (as with a 15px chat font and a 12px editor
-			# font). Set it at the x-height of the text around it. Its
-			# class is also used in the Agent map's rows of tool calls and
-			# for the "Open artifact ↗" link in some tool outputs. Its line
-			# height becomes 1 only in a tool call's header: there, at the
-			# chat's line height of 1.5, the larger text made a header
-			# about 1-2px taller than one without it, but in the Agent
-			# map's rows, it can be a flex item that hides what overflows
-			# it, and a line height of 1 cut off the descenders of some
-			# fonts (such as FreeMono).
+			# The monospace text after the tool name in tool call headers (a file path or a URL,
+			# often as a link, a search pattern, a task ID, ...; the chat-font text there, such as
+			# Bash's description, has another class) is at the editor size (made so by the sweep
+			# above), so next to the tool name, it could look smaller (as with a 15px chat font and
+			# a 12px editor font). Set it at the x-height of the text around it. Its class is also
+			# used in the Agent map's rows of tool calls and for the "Open artifact ↗" link in some
+			# tool outputs. Its line height becomes 1 only in a tool call's header: there, at the
+			# chat's line height of 1.5, the larger text made a header about 1-2px taller than one
+			# without it, but in the Agent map's rows, it can be a flex item that hides what
+			# overflows it, and a line height of 1 cut off the descenders of some fonts (such as
+			# FreeMono).
 			Pattern(re.compile(r"(\.toolNameTextSecondary_([\w-]+)\{[^}]*?)" + FONT_SIZE + r"[^;}]+([^}]*\})"),
 			        r"\1" + PARENT_X_HEIGHT + r"\3.toolSummary_\2 .toolNameTextSecondary_\2{line-height:1}"),
-			# The "[Show Tab]" link in the headers of Claude in Chrome's
-			# tool calls is shrunk to .8em; give it the normal chat size.
+			# The "[Show Tab]" link in the headers of Claude in Chrome's tool calls is shrunk to
+			# .8em; give it the normal chat size.
 			Pattern(re.compile(r"(\.tabLink_[\w-]+\{[^}]*?)" + FONT_SIZE + r"[^;}]+"),
 			        r"\1font-size:1em"),
-			# Tool names in tool call headers ("Bash", "Read", an MCP
-			# tool's "Server [tool]"), and the few other labels that share
-			# their class (such as "Advisor"), are bold; give them a
-			# font-weight of 500, so they stand out less. TEXT_FONT draws
-			# 500 in its Medium face. A font with no Medium face draws 500
-			# in its Regular face, even if it has a SemiBold face (as
-			# Segoe UI has).
+			# Tool names in tool call headers ("Bash", "Read", an MCP tool's "Server [tool]"), and
+			# the few other labels that share their class (such as "Advisor"), are bold; give them a
+			# font-weight of 500, so they stand out less. TEXT_FONT draws 500 in its Medium face. A
+			# font with no Medium face draws 500 in its Regular face, even if it has a SemiBold face
+			# (as Segoe UI has).
 			Pattern(re.compile(r"(\.toolNameText_[\w-]+\{[^}]*?(?<![\w-])font-weight:)[^;}]+"),
 			        r"\g<1>500"),
-			# Prompts in the chat share the input box's background; to make
-			# them easier to spot among replies, give them a colored
-			# background with near-white text in dark themes (VS Code marks
-			# those with .vscode-dark; high-contrast ones get
-			# .vscode-high-contrast instead), and elsewhere mix 10% of the
-			# text color into their background.
+			# Prompts in the chat share the input box's background; to make them easier to spot
+			# among replies, give them a colored background with near-white text in dark themes (VS
+			# Code marks those with .vscode-dark; high-contrast ones get .vscode-high-contrast
+			# instead), and elsewhere mix 10% of the text color into their background.
 			Pattern(re.compile(r"(\.userMessage_([\w-]+)\{[^}]*?background-color:)([^;}]+)([^}]*\})"),
 			        r"\1color-mix(in srgb,\3,var(--app-primary-foreground) 10%)\4"
 			        r".vscode-dark .userMessage_\2{background-color:#506195;color:hsla(0,0%,100%,.8)}"),
-			# Restyle the text of assistant replies: the markdown component's
-			# roots directly inside an assistant message (thinking, tool
-			# output and dialogs render that component inside other
-			# elements), found by the message's test ID, which every
-			# supported version has (unlike its data-assistant-message
-			# attribute, which is newer). The component's CSS-module hash is
-			# captured from its inline-code rule. The text gets VS Code's
-			# markdown preview's default line height of 1.6 (its code blocks
-			# keep the chat's 1.5). Adjacent paragraphs directly in one root
-			# (so not those in a list item or a quote) are 1em apart instead
-			# of .2em: as far apart as the browser's default margins put a
-			# top-level list from the paragraphs around it. Headings in the
-			# text get a font-weight of 600 (as in the stylesheet of VS
-			# Code's markdown preview) instead of the browser's 700, which
-			# TEXT_FONT draws in its SemiBold face; a font with no face
-			# between Regular and Bold draws 600 in its Bold face. Bold text
-			# in a heading (such as all of `## **Title**`) gets the heading's
-			# weight, not the 900 of the browser's `bolder`. In dark,
-			# non-high-contrast themes, the text is #bbb (a little dimmer
-			# than the #ccc text of VS Code's Dark Modern), unless the reply
-			# failed (and so is in the theme's error color).
-			# Inline code (code outside a <pre> and with no class attribute; the
-			# "★ Insight" header and footer have one) under the markdown
-			# component's root class (which another, smaller markdown renderer
-			# reuses), in replies and elsewhere (thinking, compaction summaries,
-			# ...), gets no background, no padding (whose vertical part, at
-			# display scales such as 125%, also drew the code a device pixel
-			# below the text's baseline), the color of the text around it
-			# instead of the theme's color for preformatted text (yellow in some
-			# dark themes), and the x-height of the text around it
-			# (PARENT_X_HEIGHT) instead of the editor's font size, with a line
-			# height of 1, because at the replies' 1.6, some editor fonts made
-			# lines with inline code up to 2px taller than the others. Inline
-			# code in markdown that is all set in the monospace font
-			# (slash-command results and AskUserQuestion option previews) keeps
-			# its stock look, whose background is all that sets it apart from
-			# the monospace text around it.
+			# Restyle the text of assistant replies: the markdown component's roots directly inside
+			# an assistant message (thinking, tool output and dialogs render that component inside
+			# other elements), found by the message's test ID, which every supported version has
+			# (unlike its data-assistant-message attribute, which is newer). The component's
+			# CSS-module hash is captured from its inline-code rule. The text gets VS Code's
+			# markdown preview's default line height of 1.6 (its code blocks keep the chat's 1.5).
+			# Adjacent paragraphs directly in one root (so not those in a list item or a quote) are
+			# 1em apart instead of .2em: as far apart as the browser's default margins put a
+			# top-level list from the paragraphs around it. Headings in the text get a font-weight
+			# of 600 (as in the stylesheet of VS Code's markdown preview) instead of the browser's
+			# 700, which TEXT_FONT draws in its SemiBold face; a font with no face between Regular
+			# and Bold draws 600 in its Bold face. Bold text in a heading (such as all of
+			# `## **Title**`) gets the heading's weight, not the 900 of the browser's `bolder`. In
+			# dark, non-high-contrast themes, the text is #bbb (a little dimmer than the #ccc text
+			# of VS Code's Dark Modern), unless the reply failed (and so is in the theme's error
+			# color). Inline code (code outside a <pre> and with no class attribute; the "★ Insight"
+			# header and footer have one) under the markdown component's root class (which another,
+			# smaller markdown renderer reuses), in replies and elsewhere (thinking, compaction
+			# summaries, ...), gets no background, no padding (whose vertical part, at display
+			# scales such as 125%, also drew the code a device pixel below the text's baseline), the
+			# color of the text around it instead of the theme's color for preformatted text (yellow
+			# in some dark themes), and the x-height of the text around it (PARENT_X_HEIGHT) instead
+			# of the editor's font size, with a line height of 1, because at the replies' 1.6, some
+			# editor fonts made lines with inline code up to 2px taller than the others. Inline code
+			# in markdown that is all set in the monospace font (slash-command results and
+			# AskUserQuestion option previews) keeps its stock look, whose background is all that
+			# sets it apart from the monospace text around it.
 			Pattern(re.compile(r"(\.root_([\w-]+) code\{[^}]*var\(--app-inline-code-foreground\)[^}]*\})"),
 			        r"\1"
 			        + REPLY_TEXT + "{line-height:1.6}"
@@ -611,29 +500,23 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r".root_\2 code:not([class],pre *,:is([class*=slashCommandResultMessage_],[class*=previewBody_]) *)"
 			        "{color:inherit;background:none;padding:0"
 			        + ";" + PARENT_X_HEIGHT + ";line-height:1}"),
-			# Markdown tables (in replies and elsewhere) have square
-			# corners, cell lines in the input box's border color, and 2px
-			# of padding in each cell. Draw their lines in TABLE_LINE, round
-			# the table's corners by the webview's medium corner radius
-			# (6px; the input box's is 8px), and pad each cell by .5em at
-			# the left and right, about the space that the line height
-			# leaves above and below its text. Align the cells of a row by
-			# the baseline of their first lines (the browser's own
-			# stylesheet instead centers each cell's content vertically in
-			# its row), so that the first lines of a row line up even when
-			# one cell wraps to more lines than the others, or when one
-			# cell's first line is taller than the other cells' first lines
-			# (as with tall inline math). Rounded corners need separate
-			# borders, not collapsed ones: the table draws the outer lines
-			# (with a border of its own, as the stock table, which scrolls
-			# sideways when too wide, has none), and each cell draws its top
-			# line (unless it is in the table's first row) and its left line
-			# (unless it is in the table's first column). The table's
-			# CSS-module hash is captured from the stock cell rule, after
-			# which these rules are inserted, so that they win. In replies,
-			# a table also gets the 1em of space that separates adjacent
-			# paragraphs there, above it and below it (except at the start
-			# and end of the element it is in).
+			# Markdown tables (in replies and elsewhere) have square corners, cell lines in the
+			# input box's border color, and 2px of padding in each cell. Draw their lines in
+			# TABLE_LINE, round the table's corners by the webview's medium corner radius (6px; the
+			# input box's is 8px), and pad each cell by .5em at the left and right, about the space
+			# that the line height leaves above and below its text. Align the cells of a row by the
+			# baseline of their first lines (the browser's own stylesheet instead centers each
+			# cell's content vertically in its row), so that the first lines of a row line up even
+			# when one cell wraps to more lines than the others, or when one cell's first line is
+			# taller than the other cells' first lines (as with tall inline math). Rounded corners
+			# need separate borders, not collapsed ones: the table draws the outer lines (with a
+			# border of its own, as the stock table, which scrolls sideways when too wide, has
+			# none), and each cell draws its top line (unless it is in the table's first row) and
+			# its left line (unless it is in the table's first column). The table's CSS-module hash
+			# is captured from the stock cell rule, after which these rules are inserted, so that
+			# they win. In replies, a table also gets the 1em of space that separates adjacent
+			# paragraphs there, above it and below it (except at the start and end of the element it
+			# is in).
 			Pattern(re.compile(r"(\.root_([\w-]+) th,\.root_\2 td\{[^}]*\})"),
 			        r"\1"
 			        r".root_\2 table{border-collapse:separate;border-spacing:0;border:1px solid " + TABLE_LINE
@@ -644,139 +527,116 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r".root_\2 table>:first-child>tr:first-child>*{border-top-width:0}"
 			        + REPLY_TEXT + " table:not(:first-child){margin-top:1em}"
 			        + REPLY_TEXT + " table:not(:last-child){margin-bottom:1em}"),
-			# VS Code's webview host styles scrollbars with ::-webkit-scrollbar
-			# rules (square, 10px wide, in its scrollbarSlider colors), but
-			# also sets scrollbar-color on html, and Chrome ignores those
-			# rules for any element with a scrollbar-color, drawing its own
-			# scrollbars instead (on Linux: a rounded thumb, arrow buttons
-			# and a colored track). Reset it to auto, at the end of the
-			# file, so that VS Code's scrollbars are drawn, and make vertical
-			# ones 14px wide, the default width of the editor's. Elements
-			# that set a scrollbar-color or scrollbar-width other than auto
-			# (and their descendants) keep Chrome's. Only where
-			# ::-webkit-scrollbar is supported, so that, e.g., Firefox keeps
+			# VS Code's webview host styles scrollbars with ::-webkit-scrollbar rules (square, 10px
+			# wide, in its scrollbarSlider colors), but also sets scrollbar-color on html, and
+			# Chrome ignores those rules for any element with a scrollbar-color, drawing its own
+			# scrollbars instead (on Linux: a rounded thumb, arrow buttons and a colored track).
+			# Reset it to auto, at the end of the file, so that VS Code's scrollbars are drawn, and
+			# make vertical ones 14px wide, the default width of the editor's. Elements that set a
+			# scrollbar-color or scrollbar-width other than auto (and their descendants) keep
+			# Chrome's. Only where ::-webkit-scrollbar is supported, so that, e.g., Firefox keeps
 			# the theme's scrollbar colors.
 			Pattern(re.compile(r"\Z"),
 			        WEBKIT_SCROLLBARS + "{html{scrollbar-color:auto}::-webkit-scrollbar{width:14px}}"),
-			# The gradient that fades out the chat's bottom edge is an
-			# overlay that also covers the chat's scrollbar. Chrome paints
-			# an element's background under its scrollbar even when
-			# background-clip is padding-box or content-box, but with
-			# background-attachment local, only inside its scrollport. So
-			# give the overlay a scrollbar of its own: with nothing to
-			# scroll, it draws no thumb, and with VS Code's scrollbar rules
-			# (see above), no track, and it is as wide as the chat's. (While
-			# the chat does not scroll, that leaves a strip of the chat's
-			# side padding unfaded.) The !important keeps the full-editor
-			# variant's more specific background shorthand from resetting
-			# the attachment.
+			# The gradient that fades out the chat's bottom edge is an overlay that also covers the
+			# chat's scrollbar. Chrome paints an element's background under its scrollbar even when
+			# background-clip is padding-box or content-box, but with background-attachment local,
+			# only inside its scrollport. So give the overlay a scrollbar of its own: with nothing
+			# to scroll, it draws no thumb, and with VS Code's scrollbar rules (see above), no
+			# track, and it is as wide as the chat's. (While the chat does not scroll, that leaves a
+			# strip of the chat's side padding unfaded.) The !important keeps the full-editor
+			# variant's more specific background shorthand from resetting the attachment.
 			Pattern(re.compile(r"(\.messageGradient_([\w-]+)\{[^}]*\})"),
 			        r"\1" + WEBKIT_SCROLLBARS
 			        + r"{.messageGradient_\2{overflow-y:scroll;background-attachment:local!important}}"),
-			# The IN row of a Bash tool call (and of a PowerShell one, which
-			# Bash's renderer also draws) shows its command in a <pre> that
-			# cuts off whatever doesn't fit on a line; wrap the command's
-			# lines instead. (The row's cell still clips its height.)
+			# The IN row of a Bash tool call (and of a PowerShell one, which Bash's renderer also
+			# draws) shows its command in a <pre> that cuts off whatever doesn't fit on a line; wrap
+			# the command's lines instead. (The row's cell still clips its height.)
 			Pattern(re.compile(r"(\.inputRow_([\w-]+)\{[^}]*\})"),
 			        r"\1.inputRow_\2 pre{white-space:pre-wrap}"),
-			# A cell that says how many lines it hides (one marked by the
-			# pccCounted JS, whose text is a single <pre>, in the editor font
-			# size at the chat's line height of 1.5) shows exactly 3 lines of
-			# its text, without the fade over a partly cut-off third line.
-			# Its bottom padding becomes a margin, as the top of a fourth
-			# line would show in it. Other cells keep the fade. The count
-			# goes under the cell: as a grid item in the second column, when
-			# the cell's parent is a tool row.
+			# A cell that says how many lines it hides (one marked by the pccCounted JS, whose text
+			# is a single <pre>, in the editor font size at the chat's line height of 1.5) shows
+			# exactly 3 lines of its text, without the fade over a partly cut-off third line. Its
+			# bottom padding becomes a margin, as the top of a fourth line would show in it. Other
+			# cells keep the fade. The count goes under the cell: as a grid item in the second
+			# column, when the cell's parent is a tool row.
 			Pattern(re.compile(r"(\.toolBodyRowContent_([\w-]+):not\(\.toolBodyRowContent_disableClipping_\2\)\{[^}]*\})"),
 			        r"\1.toolBodyRowContent_\2.pccCounted:not(.toolBodyRowContent_disableClipping_\2)"
 			        + ":has(>pre:only-child,>:only-child>pre:only-child)"
 			        + "{mask-image:none;max-height:calc(4.5*" + EDITOR_SIZE + ");padding-bottom:0;margin-bottom:4px}"
 			        + "[data-pcc-more]::after"
 			        + "{content:attr(data-pcc-more);display:block;grid-column:2;padding:0 4px 4px;color:var(--app-secondary-foreground)}"),
-			# Pulse the dot of the input footer's Agents pill whenever the
-			# pill shows the running dot (index.js has it show that dot
-			# while background tasks run, too), unless the system or VS Code
-			# asks for reduced motion (VS Code by a body class that its
-			# webviews get from its reduce-motion setting).
+			# Pulse the dot of the input footer's Agents pill whenever the pill shows the running
+			# dot (index.js has it show that dot while background tasks run, too), unless the system
+			# or VS Code asks for reduced motion (VS Code by a body class that its webviews get from
+			# its reduce-motion setting).
 			Pattern(re.compile(r"\Z"),
 			        "@media (prefers-reduced-motion:no-preference)"
 			        "{body:not(.vscode-reduce-motion) [data-agents-dot=running]>[data-status-dot=running]"
 			        "{animation:pccPulse 1.2s ease-in-out infinite}}"
 			        "@keyframes pccPulse{50%{opacity:.25}}"),
-			# While background tasks run after a turn, index.js marks the
-			# element in the chat's spinner row that holds the spinner as
-			# data-pcc-tasks, and a click on it opens the Agent map. Fit it
-			# on one line, cutting off the spinner's label (not its icon)
-			# with an ellipsis, and underline that label on hover. The
-			# spinner draws its icon, its label and a text for screen
-			# readers, in that order, as three spans.
+			# While background tasks run after a turn, index.js marks the element in the chat's
+			# spinner row that holds the spinner as data-pcc-tasks, and a click on it opens the
+			# Agent map. Fit it on one line, cutting off the spinner's label (not its icon) with an
+			# ellipsis, and underline that label on hover. The spinner draws its icon, its label and
+			# a text for screen readers, in that order, as three spans.
 			Pattern(re.compile(r"\Z"),
 			        "[data-pcc-tasks]{display:flex;min-width:0;cursor:pointer}"
 			        "[data-pcc-tasks]>*{min-width:0}"
 			        "[data-pcc-tasks]>*>:first-child{flex-shrink:0}"
 			        "[data-pcc-tasks]>*>:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
 			        "[data-pcc-tasks]:hover>*>:nth-child(2){text-decoration:underline}"),
-			# Draw every link (<a>) in markdown, commit links included (see
-			# COMMIT_LINKS), like VS Code's webview host draws a link that
-			# is a child of a paragraph: with the host's
-			# --text-link-decoration (none unless VS Code's
-			# accessibility.underlineLinks setting is on), or with none
-			# where the host sets no such variable. Without this, Chrome
-			# underlines each link that is not a child of a paragraph and
-			# that no rule of the webview decorates, such as one in an item
-			# of a tight list or in bold text, or a commit link in inline
-			# code. Inline code in a link (as in [`file.py`](file.py)) gets
-			# no decoration of its own, so it shows only the link's, not
-			# also the underline that VS Code's webview hosts after 1.144
-			# give it. Break the ID of a commit link (a link with
-			# COMMIT_SCHEME in inline code, as COMMIT_LINKS makes it) across
-			# lines only where the ID alone is wider than the line. The stock
-			# rule for inline code (word-break:break-word) lets a table
-			# squeeze a column to one character of inline code per line;
-			# overflow-wrap:break-word does not make a column narrower, and
-			# breaks the ID only where it would otherwise be cut off at the
-			# right edge of the markdown (overflow-x:hidden). The markdown
-			# component's CSS-module hash is captured from its rule for
-			# inline code in a link, after which these rules are inserted.
+			# Draw every link (<a>) in markdown, commit links included (see COMMIT_LINKS), like VS
+			# Code's webview host draws a link that is a child of a paragraph: with the host's
+			# --text-link-decoration (none unless VS Code's accessibility.underlineLinks setting is
+			# on), or with none where the host sets no such variable. Without this, Chrome
+			# underlines each link that is not a child of a paragraph and that no rule of the
+			# webview decorates, such as one in an item of a tight list or in bold text, or a commit
+			# link in inline code. Inline code in a link (as in [`file.py`](file.py)) gets no
+			# decoration of its own, so it shows only the link's, not also the underline that VS
+			# Code's webview hosts after 1.144 give it. Break the ID of a commit link (a link with
+			# COMMIT_SCHEME in inline code, as COMMIT_LINKS makes it) across lines only where the ID
+			# alone is wider than the line. The stock rule for inline code (word-break:break-word)
+			# lets a table squeeze a column to one character of inline code per line;
+			# overflow-wrap:break-word does not make a column narrower, and breaks the ID only where
+			# it would otherwise be cut off at the right edge of the markdown (overflow-x:hidden).
+			# The markdown component's CSS-module hash is captured from its rule for inline code in
+			# a link, after which these rules are inserted.
 			Pattern(re.compile(r"(\.root_([\w-]+) a code\{[^}]*\})"),
 			        r"\1.root_\2 a{text-decoration:var(--text-link-decoration,none)}"
 			        r".root_\2 a code{text-decoration:none}"
 			        r".root_\2 code>a[href^=" + scheme + r"]{word-break:normal;overflow-wrap:break-word}"),
 		],
 		"webview/monaco.css": [
-			# Monaco's font for code in its hovers and in the descriptions
-			# in its select boxes' dropdowns.
+			# Monaco's font for code in its hovers and in the descriptions in its select boxes'
+			# dropdowns.
 			Pattern(re.compile(r"--monaco-monospace-font:"),
 			        "--monaco-monospace-font:" + EDITOR_FAMILY + ",", sweep=True),
 		],
 		"webview/index.js": [
-			# The two embedded Monaco diff editors (chat diffs and previews).
-			# Since 2.1.300 they size themselves from --app-monospace-font-size
-			# (i.e. the editor size) and follow its changes, but still fall
-			# back to Monaco's default family; add the editor family after
-			# the fontSize option. Anchored on the createDiffEditor call
-			# rather than neighbouring options, which change between versions.
+			# The two embedded Monaco diff editors (chat diffs and previews). Since 2.1.300 they
+			# size themselves from --app-monospace-font-size (i.e. the editor size) and follow its
+			# changes, but still fall back to Monaco's default family; add the editor family after
+			# the fontSize option. Anchored on the createDiffEditor call rather than neighbouring
+			# options, which change between versions.
 			Pattern(re.compile(r'(createDiffEditor\([\w.]+,\{[^;]*?fontSize:[\w$]+\(\))(?=[,}])'),
 			        r"\1," + MONACO_FONT_FAMILY, sweep=True),
-			# The model picker component: leave the Default row out of its
-			# rows, and when no model is set (current model "default"), check
-			# the row the Default row resolves to (minus any 1M-context
-			# suffix). The rest of the webview still finds the Default row,
-			# to show the current model's name and effort levels.
+			# The model picker component: leave the Default row out of its rows, and when no model
+			# is set (current model "default"), check the row the Default row resolves to (minus any
+			# 1M-context suffix). The rest of the webview still finds the Default row, to show the
+			# current model's name and effort levels.
 			Pattern(re.compile(r"(availableModels:([\w$]+),unavailableModels:[\w$]+,currentModel:([\w$]+),[^;]*?\}\)\{)"
 			                   r"([^;]*?\[\.\.\.[\w$]+\()\2\?\?\[\]\)"),
 			        r'\1let pccDefault=\2?.find((m)=>m.value==="default");'
 			        r'if(\3==="default"&&pccDefault)'
 			        r'\3=\2.find((m)=>m!==pccDefault&&m.resolvedModel===pccDefault.resolvedModel?.replace("[1m]",""))?.value??\3;'
 			        r'\4(\2??[]).filter((m)=>m.value!=="default"))'),
-			# Right of the input footer's prompt-cache clock ("60m"), show how
-			# many tokens are in context, styled like the clock's text, with
-			# the exact count on hover. It is the count behind the footer's
-			# context pie (which appears only past 50% used), as of the last
-			# main-thread response; 0, so hidden, in new and just-compacted
-			# sessions. Like the clock's text, it is marked fixed-width and
-			# re-created only when its length changes, so the footer re-fits
-			# its items only then.
+			# Right of the input footer's prompt-cache clock ("60m"), show how many tokens are in
+			# context, styled like the clock's text, with the exact count on hover. It is the count
+			# behind the footer's context pie (which appears only past 50% used), as of the last
+			# main-thread response; 0, so hidden, in new and just-compacted sessions. Like the
+			# clock's text, it is marked fixed-width and re-created only when its length changes, so
+			# the footer re-fits its items only then.
 			Pattern(re.compile(r"(([\w$]+)\([\w$]+,\{usedTokens:([\w$]+)\.usageData\.value\.totalTokens,[^}]*?"
 			                   r"buttonClassName:([\w$]+)\.usageButtonV2\}\),\2\([\w$]+,\{session:\3\}\))"),
 			        r'\1,((pccTokens,pccText=`${Math.round(pccTokens/1e3)}k`)=>pccTokens>0&&\2("span",{'
@@ -784,76 +644,64 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r'title:`${pccTokens.toLocaleString()} tokens in context`,'
 			        r'children:\2("span",{"data-footer-fixed-width":"",children:pccText},pccText.length)}))'
 			        r'(\3.usageData.value.totalTokens)'),
-			# Let each prompt scroll away with its turn: drop the
-			# sticky-header class from its row (which also lifts the row's
-			# 40vh height cap, and stops scrolling-into-view from leaving
-			# room for the row) ...
+			# Let each prompt scroll away with its turn: drop the sticky-header class from its row
+			# (which also lifts the row's 40vh height cap, and stops scrolling-into-view from
+			# leaving room for the row) ...
 			Pattern(re.compile(r'\$\{[\w$]+\?[\w$]+\.stickyHeader:""\}'),
 			        ""),
-			# ... and its click handler, which scrolls the chat back to where
-			# the turn starts (for a prompt pinned while its turn scrolled by).
+			# ... and its click handler, which scrolls the chat back to where the turn starts (for a
+			# prompt pinned while its turn scrolled by).
 			Pattern(re.compile(r"return [\w$]+\?\{onMouseDownCapture:[\w$]+,onClick:[\w$]+\}:\{\}"),
 			        "return{}"),
-			# Prompts (and slash-command echoes) are cut to 60px behind a
-			# "Show more" button by a component that collapses content taller
-			# than its maxHeight; make every maxHeight infinite. The component
-			# is found by the CSS-module map defined just before it (with
+			# Prompts (and slash-command echoes) are cut to 60px behind a "Show more" button by a
+			# component that collapses content taller than its maxHeight; make every maxHeight
+			# infinite. The component is found by the CSS-module map defined just before it (with
 			# only calls of module initializers, such as `A();`, between).
 			Pattern(re.compile(r'(expandableContainer:"expandableContainer_[\w-]+"[^}]*\};(?:[\w$]+\(\);)*'
 			                   r"function [\w$]+\(\{children:[\w$]+,maxHeight:([\w$]+)=\d+\}\)\{)"),
 			        r"\1\2=1/0;"),
-			# Most tool rows' IN and OUT cells (those of Bash, among others)
-			# are drawn by one component, which clips its content and fades
-			# out the bottom of what's left. Have it say how many lines it
-			# hides, under the cell (see count_hidden_lines and the
-			# pccCounted CSS), and mark its cell as one that does, so that
-			# the CSS can drop the fade from such cells only. The component
-			# is found by its props. It already runs an effect (which makes
-			# the cell clickable when it clips anything), found by its
-			# reading the ref that the cell is put in; the counting effect
-			# goes before it, with the same effect hook, and runs again
-			# whenever the component gets new children. One regex adds both
-			# the effect and the mark, so that a cell is never marked
-			# without being counted.
+			# Most tool rows' IN and OUT cells (those of Bash, among others) are drawn by one
+			# component, which clips its content and fades out the bottom of what's left. Have it
+			# say how many lines it hides, under the cell (see count_hidden_lines and the pccCounted
+			# CSS), and mark its cell as one that does, so that the CSS can drop the fade from such
+			# cells only. The component is found by its props. It already runs an effect (which
+			# makes the cell clickable when it clips anything), found by its reading the ref that
+			# the cell is put in; the counting effect goes before it, with the same effect hook, and
+			# runs again whenever the component gets new children. One regex adds both the effect
+			# and the mark, so that a cell is never marked without being counted.
 			Pattern(re.compile(r"(function [\w$]+\(\{onOpen:[\w$]+,alwaysOpens:[\w$]+,children:([\w$]+)\}\)\{"
 			                   r"let ([\w$]+)=[\w$]+\(null\),[^;]*;return )([\w$]+)"
 			                   r"(\(\(\)=>\{let [\w$]+=\3\.current;.*?\{ref:\3,className:[\w$]+\.toolBodyRowContent)(?=,)"),
 			        r"\1\4(" + count_hidden_lines(r"\3.current") + r",[\2]),\4\5" + '+" pccCounted"'),
-			# The webview has its own "copy" listener, for selections that
-			# include KaTeX math: it makes the copy's text/html and text/plain
-			# from just the selected elements that are shown (without
-			# buttons, and with the selection's list, table and code
-			# ancestors around them), putting each formula's TeX in place of
-			# the formula. Have it make the copy of every selection, by
-			# dropping the early return of the function that collects the
+			# The webview has its own "copy" listener, for selections that include KaTeX math: it
+			# makes the copy's text/html and text/plain from just the selected elements that are
+			# shown (without buttons, and with the selection's list, table and code ancestors around
+			# them), putting each formula's TeX in place of the formula. Have it make the copy of
+			# every selection, by dropping the early return of the function that collects the
 			# selected elements when they hold no formula ...
 			Pattern(re.compile(r"if\([\w$]+\.length===0\)return null;"
 			                   r"(?=let [\w$]+=[\w$]+\.commonAncestorContainer,[\w$]+=[\w$]+\.toString\(\)\.trim\(\)===)"),
 			        ""),
-			# ... and add the listener when the webview starts, rather than
-			# once it has loaded math rendering: in front of the listener's
-			# function declaration (at the top level of the module, so
-			# hoisted), which is found by its first statement. Adding it
-			# again later does nothing.
+			# ... and add the listener when the webview starts, rather than once it has loaded math
+			# rendering: in front of the listener's function declaration (at the top level of the
+			# module, so hoisted), which is found by its first statement. Adding it again later does
+			# nothing.
 			Pattern(re.compile(r"(?<=\})(?=function ([\w$]+)\(([\w$]+)\)\{let ([\w$]+)=document\.getSelection\(\);"
 			                   r"if\(!\2\.clipboardData\|\|!\3\|\|\3\.isCollapsed)"),
 			        r'document.addEventListener("copy",\1);'),
-			# Make copying from the chat give markdown: put the
-			# COPY_AS_MARKDOWN function, which replaces the text/plain of
-			# the copies that that listener makes, right after the markdown
-			# component's CSS-module map (a statement at the top level of
-			# the module), and call it with a selector for that component's
-			# root class and with the scheme of the commit links.
+			# Make copying from the chat give markdown: put the COPY_AS_MARKDOWN function, which
+			# replaces the text/plain of the copies that that listener makes, right after the
+			# markdown component's CSS-module map (a statement at the top level of the module), and
+			# call it with a selector for that component's root class and with the scheme of the
+			# commit links.
 			Pattern(re.compile(r'(var [\w$]+=\{root:"root_([\w-]+)",[^}]*codeBlockWrapper:[^}]*\};)'),
 			        lambda match: match[1] + copy_as_markdown + '(".root_' + match[2] + '",' + scheme + ');'),
-			# Make each commit ID in markdown a link (see COMMIT_LINKS).
-			# The markdown component picks its remark plugins (and URL
-			# transform) by its links mode, "live" or "text" (which shows a
-			# link as its text and its address), in a function at the top
-			# level of the module, whose first statement is a return. Put
-			# COMMIT_LINKS's object right before that function, as
-			# pccCommitLinks, and wrap the function so that in "live" mode
-			# the plugins end with COMMIT_LINKS's.
+			# Make each commit ID in markdown a link (see COMMIT_LINKS). The markdown component
+			# picks its remark plugins (and URL transform) by its links mode, "live" or "text"
+			# (which shows a link as its text and its address), in a function at the top level of
+			# the module, whose first statement is a return. Put COMMIT_LINKS's object right before
+			# that function, as pccCommitLinks, and wrap the function so that in "live" mode the
+			# plugins end with COMMIT_LINKS's.
 			Pattern(re.compile(r'(?<=;)function ([\w$]+)(\(([\w$]+),([\w$]+)\))\{'
 			                   r'(?=return \3==="live"&&\4==="windows"\?\{remarkPlugins:)'),
 			        lambda match: f"var pccCommitLinks=({commit_links})({scheme});"
@@ -862,155 +710,131 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			                      f"?{{...pccOptions,remarkPlugins:[...pccOptions.remarkPlugins,pccCommitLinks.remarkPlugin]}}"
 			                      f":pccOptions}}"
 			                      f"function {match[1]}_pcc{match[2]}{{"),
-			# react-markdown's default URL transform empties every address
-			# whose scheme is not http(s), mailto, irc(s) or xmpp; have it
-			# keep a commit link's address.
+			# react-markdown's default URL transform empties every address whose scheme is not
+			# http(s), mailto, irc(s) or xmpp; have it keep a commit link's address.
 			Pattern(re.compile(r'(function [\w$]+\(([\w$]+)\)\{)(?=let [\w$]+=\2\.indexOf\(":"\),[\w$]+=\2\.indexOf\("\?"\),'
 			                   r'[\w$]+=\2\.indexOf\("#"\),[\w$]+=\2\.indexOf\("/"\);)'),
 			        r"\1if(\2.startsWith(" + scheme + r"))return \2;"),
-			# A click on a markdown link goes to a function of (the event,
-			# the link's address, the file opener, the platform), which
-			# opens a file link's file and leaves any other link to the
-			# webview host (which ignores an address with an unknown
-			# scheme). Have it instead stop the event and ask the extension
-			# to open a commit link's address (see extension.js) ...
+			# A click on a markdown link goes to a function of (the event, the link's address, the
+			# file opener, the platform), which opens a file link's file and leaves any other link
+			# to the webview host (which ignores an address with an unknown scheme). Have it instead
+			# stop the event and ask the extension to open a commit link's address (see
+			# extension.js) ...
 			Pattern(re.compile(r"(function [\w$]+\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)\{if\(!\3\)return;)"
 			                   r"(?=if\([\w$]+\(\3,\5\)\)\{([\w$]+)\(\2\);)"),
 			        r"\1if(\3.startsWith(" + scheme + r")){\6(\2);\4?.openURL?.(\3);return}"),
-			# ... through an openURL added to that file opener, which works
-			# like the app's own openURL.
+			# ... through an openURL added to that file opener, which works like the app's own
+			# openURL.
 			Pattern(re.compile(r"(?<=fileOpener=\{)(?=open:\(([\w$]+),([\w$]+)\)=>\{let ([\w$]+)=this\.comms\.connection\.value;)"),
 			        "openURL:(url)=>{this.comms.connection.value?.openURL(url)},"),
-			# Right-clicking a markdown link opens a menu whose one item,
-			# "Copy Link", copies the link's address; have it copy a commit
-			# link's ID instead (the function that it calls when clicked
-			# comes right before the menu's markup).
+			# Right-clicking a markdown link opens a menu whose one item, "Copy Link", copies the
+			# link's address; have it copy a commit link's ID instead (the function that it calls
+			# when clicked comes right before the menu's markup).
 			Pattern(re.compile(r'(function [\w$]+\(\)\{navigator\.clipboard\.writeText\()([\w$]+)'
 			                   r'(?=\),[\w$]+\(\)\}return [\w$]+\("div",\{ref:[\w$]+,className:[\w$]+\.contextMenu,[^;]*children:"Copy Link")'),
 			        r"\1\2.startsWith(" + scheme + r")?\2.slice(" + str(len(COMMIT_SCHEME)) + r"):\2"),
-			# Make the text of an AskUserQuestion prompt's options
-			# selectable (see index.css), with clicks that end a drag that
-			# selects some of an option's text not picking the option (which,
-			# in a single-choice question before the last, also moves on to
-			# the next question): give the option component's click handler
-			# to SELECTABLE_CLICK. And while a mouse button is held (as in a
-			# drag that selects text in the option preview and passes over an
-			# option), have pointing at an option not switch the preview to
-			# that option's, which would replace the text being selected. The
-			# component is found by its class (an `option` CSS-module class)
-			# and its checkbox-or-radio role; it has no click handler when it
-			# is read-only, and no pointing handler without previews.
+			# Make the text of an AskUserQuestion prompt's options selectable (see index.css), with
+			# clicks that end a drag that selects some of an option's text not picking the option
+			# (which, in a single-choice question before the last, also moves on to the next
+			# question): give the option component's click handler to SELECTABLE_CLICK. And while a
+			# mouse button is held (as in a drag that selects text in the option preview and passes
+			# over an option), have pointing at an option not switch the preview to that option's,
+			# which would replace the text being selected. The component is found by its class (an
+			# `option` CSS-module class) and its checkbox-or-radio role; it has no click handler
+			# when it is read-only, and no pointing handler without previews.
 			Pattern(re.compile(r'(\{className:`\$\{[\w$]+\.option\} [^`]*`,[^{}]*?\?"checkbox":"radio",[^{}]*?,)'
 			                   r'onClick:([\w$]+),onMouseEnter:([\w$]+)(?=[,}])'),
 			        r"\1...(" + SELECTABLE_CLICK + r")(\2),"
 			        r"onMouseEnter:\3&&((event)=>event.buttons===0&&\3(event))"),
-			# The same for the prompt's question tabs (buttons), whose clicks
-			# switch to their questions (and unfold a folded prompt). Found
-			# by their `navTab` CSS-module class (after which the bundle may
-			# leave empty spreads, `...{}`).
+			# The same for the prompt's question tabs (buttons), whose clicks switch to their
+			# questions (and unfold a folded prompt). Found by their `navTab` CSS-module class
+			# (after which the bundle may leave empty spreads, `...{}`).
 			Pattern(re.compile(r'(\{className:`\$\{[\w$]+\.navTab\} [^`]*`,(?:\.\.\.\{\},)*)onClick:(\(\)=>\{[^{}]*\})(?=,children:)'),
 			        r"\1...(" + SELECTABLE_CLICK + r")(\2)"),
-			# Upstream, a press on the prompt's question (which index.css
-			# gives user-select:text) focuses the nearest focusable element
-			# around it, the permission prompt's container, and the
-			# container's focus handler then moves the focus away from the
-			# container (to a button, to an option, or to nothing). Chrome
-			# starts no selection for a press when the element that the
-			# press focused has lost the focus again by the time the focus
-			# events are done, so a drag that started in the question
-			# selected nothing. Make the box that scrolls the question and
-			# its options focusable (by a press, not by Tab), as the option
-			# preview already is, so that such a press focuses that box,
-			# which the container's focus handler leaves alone. Like the
-			# preview, the box gets no outline when focused: the
-			# container's border already shows that the focus is inside the
-			# prompt. The pattern matches only while the box's props are
-			# just its ref, its class and its children (and empty spreads),
-			# so that an update that gives the box a tabIndex or a style of
-			# its own (which would override these) gets a warning.
+			# Upstream, a press on the prompt's question (which index.css gives user-select:text)
+			# focuses the nearest focusable element around it, the permission prompt's container,
+			# and the container's focus handler then moves the focus away from the container (to a
+			# button, to an option, or to nothing). Chrome starts no selection for a press when the
+			# element that the press focused has lost the focus again by the time the focus events
+			# are done, so a drag that started in the question selected nothing. Make the box that
+			# scrolls the question and its options focusable (by a press, not by Tab), as the option
+			# preview already is, so that such a press focuses that box, which the container's focus
+			# handler leaves alone. Like the preview, the box gets no outline when focused: the
+			# container's border already shows that the focus is inside the prompt. The pattern
+			# matches only while the box's props are just its ref, its class and its children (and
+			# empty spreads), so that an update that gives the box a tabIndex or a style of its own
+			# (which would override these) gets a warning.
 			Pattern(re.compile(r'(?<=\{)(?=(?:(?:ref:[\w$]+|\.\.\.\{\}),)*className:`\$\{[\w$]+\.questionsContainer\} [^`]*`,(?:\.\.\.\{\},)*children:)'),
 			        'tabIndex:-1,style:{outline:"none"},'),
-			# The background-task indicators, all or none (each pattern after
-			# the first uses the pccTasks field that the first adds).
+			# The background-task indicators, all or none (each pattern after the first uses the
+			# pccTasks field that the first adds).
 			[
-				# Whenever the set of a session's live background tasks changes,
-				# the CLI sends the whole set, marking as ambient each task that
-				# is not activity (such as a watcher), for hosts to leave out of
-				# activity indicators. The session keeps the IDs of the agents
-				# and workflows among them (backgroundTaskIds) and the tasks
-				# that are not agents (backgroundTasks), but drops the ambient
-				# marks. Give each session a pccTasks signal, next to
-				# backgroundTaskIds, of the tasks in that set that are activity,
-				# as [{type, description}] ...
+				# Whenever the set of a session's live background tasks changes, the CLI sends the
+				# whole set, marking as ambient each task that is not activity (such as a watcher),
+				# for hosts to leave out of activity indicators. The session keeps the IDs of the
+				# agents and workflows among them (backgroundTaskIds) and the tasks that are not
+				# agents (backgroundTasks), but drops the ambient marks. Give each session a
+				# pccTasks signal, next to backgroundTaskIds, of the tasks in that set that are
+				# activity, as [{type, description}] ...
 				Pattern(re.compile(r"(?<=[;{])backgroundTaskIds=([\w$]+)\(new Set\);"),
 				        r"\g<0>pccTasks=\1([]);"),
-				# ... set from each such set, with each description passed
-				# through the function that the session passes the descriptions
-				# in backgroundTasks through (which escapes bidi controls). It
-				# is set only when what it holds changes, as each change has
-				# the session's state reported to the extension again ...
+				# ... set from each such set, with each description passed through the function that
+				# the session passes the descriptions in backgroundTasks through (which escapes bidi
+				# controls). It is set only when what it holds changes, as each change has the
+				# session's state reported to the extension again ...
 				Pattern(re.compile(r"(handleBackgroundTasksChanged\(([\w$]+)\)\{)"
 				                   r"(?=[^}]*description:([\w$]+)\([\w$]+\.description\))"),
 				        r"\1let pccTasks=\2.tasks.filter((pccTask)=>pccTask.ambient!==!0)"
 				        r".map((pccTask)=>({type:pccTask.task_type,description:\3(pccTask.description)}));"
 				        r"if(JSON.stringify(pccTasks)!==JSON.stringify(this.pccTasks.value))this.pccTasks.value=pccTasks;"),
-				# ... and emptied wherever the session forgets its background
-				# tasks (when its CLI process restarts, for one).
+				# ... and emptied wherever the session forgets its background tasks (when its CLI
+				# process restarts, for one).
 				Pattern(re.compile(r"(?<=clearBackgroundTasks\(\)\{)"),
 				        "if(this.pccTasks.value.length>0)this.pccTasks.value=[];"),
-				# Report a session as running (which gives its tab RUNNING_ICON,
-				# see extension.js, unless a permission prompt or a question
-				# waits) also while any of those tasks runs, not only while it
-				# is busy or an agent or a workflow runs. Whether a chat that
-				# was hidden when its turn ended gets marked as done still
-				# depends only on the turn and on agents and workflows, so a
-				# task that never ends (a dev server, say) cannot keep the mark
-				# away; the tab shows the mark once the session is not running.
+				# Report a session as running (which gives its tab RUNNING_ICON, see extension.js,
+				# unless a permission prompt or a question waits) also while any of those tasks
+				# runs, not only while it is busy or an agent or a workflow runs. Whether a chat
+				# that was hidden when its turn ended gets marked as done still depends only on the
+				# turn and on agents and workflows, so a task that never ends (a dev server, say)
+				# cannot keep the mark away; the tab shows the mark once the session is not running.
 				Pattern(re.compile(r'(busy\.value,[\w$]+=([\w$]+)\.backgroundTaskIds\.value\.size>0)'
 				                   r'(?=,[\w$]+;if\([\w$]+\)[\w$]+="waiting_input")'),
 				        r"\1||\2.pccTasks.value.length>0"),
-				# The input footer shows its Agents pill (just before the model
-				# pill), which opens the Agent map, only while that map has
-				# agents. Show it also while any of those tasks that are not
-				# agents runs (the pill counts working agents already). The
-				# footer re-fits its items by itself when the pill appears or
-				# goes, and when the text in it changes ...
+				# The input footer shows its Agents pill (just before the model pill), which opens
+				# the Agent map, only while that map has agents. Show it also while any of those
+				# tasks that are not agents runs (the pill counts working agents already). The
+				# footer re-fits its items by itself when the pill appears or goes, and when the
+				# text in it changes ...
 				Pattern(re.compile(r"(([\w$]+)=([\w$]+)\.agentMapAgents\.value,[\w$]+=[\w$]+!==void 0&&)\2\.size>0"),
 				        r"\1(\2.size>0||" + non_agent_tasks(r"\3") + ">0)"),
-				# ... pass the pill the number of those tasks that are not
-				# agents (which it counts already) ...
+				# ... pass the pill the number of those tasks that are not agents (which it counts
+				# already) ...
 				Pattern(re.compile(r"(function [\w$]+\(\{session:([\w$]+),onOpen:([\w$]+)\}\)\{"
 				                   r"[^}]*?\.agentMapAgents\.value[^}]*?,onOpen:\3)(?=(?:,\.\.\.\{\})*\}\))"),
 				        r"\1,pccTasks:" + non_agent_tasks(r"\2")),
-				# ... and while any of those tasks runs, have the pill show
-				# their number in its label after the number of working agents
-				# ("1 agent · 2 tasks", or just "2 tasks" when no agent is
-				# working), and show the running dot, with that label in its
-				# title ("2 tasks running · Click to open the agent map", which
-				# also shows the numbers when a narrow footer hides the label),
-				# unless an agent waits for permission. The pill's new
-				# parameter goes first, as nothing may follow a rest element.
+				# ... and while any of those tasks runs, have the pill show their number in its
+				# label after the number of working agents ("1 agent · 2 tasks", or just "2 tasks"
+				# when no agent is working), and show the running dot, with that label in its title
+				# ("2 tasks running · Click to open the agent map", which also shows the numbers
+				# when a narrow footer hides the label), unless an agent waits for permission. The
+				# pill's new parameter goes first, as nothing may follow a rest element.
 				Pattern(re.compile(r"(function [\w$]+\(\{)(count:([\w$]+),dot:([\w$]+),onOpen:[\w$]+[^{}()]*\}\)\{)"
 				                   r"(let ([\w$]+)=[\w$]+\(\3\),([\w$]+)=[\w$]+\(\4\);)"),
 				        r'\1pccTasks=0,\2if(pccTasks>0&&\4!=="waiting")\4="running";\5'
 				        r'if(pccTasks>0){\6=(\3>0?\6+" · ":"")+pccTasks+(pccTasks===1?" task":" tasks");'
 				        r'if(\4==="running")\7=\6+" running · Click to open the agent map"}'),
-				# The chat shows its spinner row while the session is visibly
-				# busy (busy, with the extension host responding, and not held
-				# by another panel) and no permission prompt or question waits.
-				# Show it also while the session is not busy but any of those
-				# tasks runs (with the host responding, and not held by another
-				# panel: visiblyBusy's other two conditions, copied), with
-				# TASKS_LABEL's label in place of the random verbs: given a
-				# label, the row's usual spinner shows it instead of them (the
-				# engine surface's spinner, which takes no label, is not used
-				# then). A click on the row opens the Agent map, where the
-				# tasks are listed, by the function that the footer's Agents
-				# pill calls when clicked, with the same argument (the source
-				# of the click, for the event that the function logs), as the
-				# row stands in for the pill. That call is in the props that
-				# the same function gives the footer, about 2 KB after the row.
-				# Found by the flag that says when to show the row.
+				# The chat shows its spinner row while the session is visibly busy (busy, with the
+				# extension host responding, and not held by another panel) and no permission prompt
+				# or question waits. Show it also while the session is not busy but any of those
+				# tasks runs (with the host responding, and not held by another panel: visiblyBusy's
+				# other two conditions, copied), with TASKS_LABEL's label in place of the random
+				# verbs: given a label, the row's usual spinner shows it instead of them (the engine
+				# surface's spinner, which takes no label, is not used then). A click on the row
+				# opens the Agent map, where the tasks are listed, by the function that the footer's
+				# Agents pill calls when clicked, with the same argument (the source of the click,
+				# for the event that the function logs), as the row stands in for the pill. That
+				# call is in the props that the same function gives the footer, about 2 KB after the
+				# row. Found by the flag that says when to show the row.
 				Pattern(re.compile(r"let ([\w$]+)=(([\w$]+)\.visiblyBusy\.value)"
 				                   r"(&&!\3\.permissionRequests\.value\.length&&!\3\.userDialogRequests\.value\.length,"
 				                   r'[\w$]+=[\w$]+\("div",\{className:[\w$]+\.spinnerRow,children:\[?([\w$]+)\("div",\{)'
@@ -1025,39 +849,34 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			],
 		],
 		"extension.js": [
-			# Feed the webview override from editor.* instead of chat.editor.*
-			# (covers notifyFontConfigurationChange and the inline-HTML
-			# webview that re-declares the variables with !important) ...
+			# Feed the webview override from editor.* instead of chat.editor.* (covers
+			# notifyFontConfigurationChange and the inline-HTML webview that re-declares the
+			# variables with !important) ...
 			Pattern(re.compile(r'getConfiguration\("chat\.editor"\)'),
 			        'getConfiguration("editor")'),
 			# ... and re-point its configuration-change listener accordingly.
 			Pattern(re.compile(r'affectsConfiguration\("chat\.(editor\.font(?:Size|Family|Weight))"\)'),
 			        r'affectsConfiguration("\1")', sweep=True),
-			# Launch the chat's CLI with the model lineup as its picker and
-			# DEFAULT_MODEL as its default. The SDK passes these as
-			# --settings, which win over ~/.claude/settings.json's (but
-			# leave its other env entries and keys alone). Only the chat's
-			# options have a toolConfig, whereas their settingSources
-			# changes between versions.
+			# Launch the chat's CLI with the model lineup as its picker and DEFAULT_MODEL as its
+			# default. The SDK passes these as --settings, which win over ~/.claude/settings.json's
+			# (but leave its other env entries and keys alone). Only the chat's options have a
+			# toolConfig, whereas their settingSources changes between versions.
 			Pattern(re.compile(r"(?=toolConfig:\{)"),
 			        "settings:" + cli_settings(lineup) + ","),
-			# Fix up the model rows in the SDK's initialize(), where every
-			# model list the extension (and so the webview) sees comes from.
-			# In the minified source, the statement that reads the response
-			# directly follows the finally block that ends with
-			# this.markInitializeWritten() (which runs only on the first
-			# initialize(), but the read and so the fixup run on every one).
+			# Fix up the model rows in the SDK's initialize(), where every model list the extension
+			# (and so the webview) sees comes from. In the minified source, the statement that reads
+			# the response directly follows the finally block that ends with
+			# this.markInitializeWritten() (which runs only on the first initialize(), but the read
+			# and so the fixup run on every one).
 			Pattern(re.compile(r"(?<=this\.markInitializeWritten\(\)\})let ([\w$]+)=\(await ([\w$]+)\)\.response;"),
 			        r"let \1=(" + models_fixup(lineup) + r")((await \2).response);"),
-			# Give a chat's editor tab the RUNNING_ICON while its session is
-			# running (as the webview reports it: busy, or with background
-			# tasks). Both or neither: an icon name that is not in the map
-			# has no file to show.
+			# Give a chat's editor tab the RUNNING_ICON while its session is running (as the webview
+			# reports it: busy, or with background tasks). Both or neither: an icon name that is not
+			# in the map has no file to show.
 			[
-				# The function that picks the tab's icon returns "pending" (a
-				# permission prompt or question waits), "done" (a completion
-				# the user hasn't seen, never while running) or else "plain";
-				# make it return "running" instead of "plain" for a running
+				# The function that picks the tab's icon returns "pending" (a permission prompt or
+				# question waits), "done" (a completion the user hasn't seen, never while running)
+				# or else "plain"; make it return "running" instead of "plain" for a running
 				# session ...
 				Pattern(re.compile(r'(([\w$]+)\?\.state!=="running"\)return"done";)(?=return"plain")'),
 				        r'\1if(\2?.state==="running")return"running";'),
@@ -1065,10 +884,9 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				Pattern(re.compile(r'\{(?=pending:"claude-logo-pending\.svg")'),
 				        '{running:"' + RUNNING_ICON + '",'),
 			],
-			# Have the webview's request to open an address show the commit
-			# that a commit link names (see index.js) instead, looking first
-			# in the repository of the directory that the panel's chats run
-			# in (see COMMIT_LINKS's open).
+			# Have the webview's request to open an address show the commit that a commit link names
+			# (see index.js) instead, looking first in the repository of the directory that the
+			# panel's chats run in (see COMMIT_LINKS's open).
 			Pattern(re.compile(r"(async openURL\(([\w$]+)\)\{)(?=if\(([\w$]+)\.env\.remoteName\))"),
 			        lambda match: f"{match[1]}if({match[2]}.startsWith({scheme}))"
 			                      f"return({commit_links})({scheme}).open({match[3]},this.cwd,{match[2]});"),
@@ -1076,13 +894,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 	}
 
 
-# {relative path: (relative path of the extension file it is made from,
-# [pattern])} for each file this script adds to an
-# extension directory; each is made afresh on every run.
+# {relative path: (relative path of the extension file it is made from, [pattern])} for each file
+# this script adds to an extension directory; each is made afresh on every run.
 CREATED_FILES = {
-	# The plain logo, turning once every 2 seconds about the center of its
-	# 24x24 viewBox, where the logo is centered. VS Code draws a tab icon as
-	# a CSS background image, which still plays SMIL animations.
+	# The plain logo, turning once every 2 seconds about the center of its 24x24 viewBox, where the
+	# logo is centered. VS Code draws a tab icon as a CSS background image, which still plays SMIL
+	# animations.
 	"resources/" + RUNNING_ICON: ("resources/claude-logo.svg", [
 		Pattern(re.compile(r'(viewBox="0 0 24 24".*?<path\b[^>]*[^/]>)', re.DOTALL),
 		        (r'\1<animateTransform attributeName="transform" type="rotate"'
@@ -1092,8 +909,8 @@ CREATED_FILES = {
 
 
 def extension_dirs() -> list[Path]:
-	"""Return matching extension directories, newest version last.
-	Raises SystemExit when none exist."""
+	"""Return matching extension directories, newest version last. Raises SystemExit when none
+	exist."""
 	def version_key(path: Path) -> list[int]:
 		digits = re.findall(r"\d+", path.name)
 		return [int(d) for d in digits]
@@ -1110,20 +927,19 @@ def patchelf(*args: str | Path) -> str:
 
 
 def nixos_interpreter() -> str | None:
-	"""Return the dynamic loader that ELF binaries need on NixOS, or None
-	when not running on NixOS."""
+	"""Return the dynamic loader that ELF binaries need on NixOS, or None when not running on
+	NixOS."""
 	if not Path("/etc/NIXOS").exists():
 		return None
 	return patchelf("--print-interpreter", NIXOS_LOADER_DONOR)
 
 
 def patch_interpreter(path: Path, interpreter: str) -> bool:
-	"""Set the ELF interpreter of the binary at `path` to the loader path
-	`interpreter`, unless it already is, which saves rewriting the ~300 MB
-	file. The patched copy is renamed over the original, so a running binary
-	(which can't be opened for writing) gets patched too, and an interrupted
-	run leaves no half-written binary. Re-running after a NixOS upgrade moves
-	it to the new loader. Returns True when the interpreter ends up set."""
+	"""Set the ELF interpreter of the binary at `path` to the loader path `interpreter`, unless it
+	already is, which saves rewriting the ~300 MB file. The patched copy is renamed over the
+	original, so a running binary (which can't be opened for writing) gets patched too, and an
+	interrupted run leaves no half-written binary. Re-running after a NixOS upgrade moves it to the
+	new loader. Returns True when the interpreter ends up set."""
 	if not path.is_file():
 		print(f"  {path.name}: missing, skipped")
 		return False
@@ -1139,13 +955,12 @@ def patch_interpreter(path: Path, interpreter: str) -> bool:
 
 
 def write_atomically(path: Path, data: bytes) -> None:
-	"""Make `data` the contents of the file at `path`: write it to a sibling
-	<name>.patching file, flush it to disk, rename that over `path`, and
-	flush the rename to disk. An interrupted run or a crash thus leaves at
-	`path` either its old contents (or no file) or all of `data`, never a
-	part of `data`; and once this returns, a crash cannot undo it. A write
-	that fails deletes its .patching file. The new file keeps the
-	permission bits of the file it replaces (if there was one)."""
+	"""Make `data` the contents of the file at `path`: write it to a sibling <name>.patching file,
+	flush it to disk, rename that over `path`, and flush the rename to disk. An interrupted run or a
+	crash thus leaves at `path` either its old contents (or no file) or all of `data`, never a part
+	of `data`; and once this returns, a crash cannot undo it. A write that fails deletes its
+	.patching file. The new file keeps the permission bits of the file it replaces (if there was
+	one)."""
 	temp = path.with_name(path.name + TEMP_SUFFIX)
 	try:
 		with temp.open("wb") as f:
@@ -1166,16 +981,14 @@ def write_atomically(path: Path, data: bytes) -> None:
 
 
 def apply_patterns(name: str, text: str, file_patterns: list[Pattern | Group]) -> tuple[str, bool]:
-	"""Apply `file_patterns` in order to `text`, the contents of the file
-	called `name` (for messages). A pattern is applied only if its regex
-	matches as many times as the pattern expects (see Pattern). The patterns
-	of a Group are tried in order, each on what the ones before it that were
-	applied made, and their result is kept only if every one of them was
-	applied; otherwise the text stays as it was before the group. Returns
-	the result, and whether every pattern was applied; prints a warning for
-	each pattern that was not (the signal that an extension update changed
-	the code), showing where a regex with too many matches found its first
-	few, and for each group of several patterns left out."""
+	"""Apply `file_patterns` in order to `text`, the contents of the file called `name` (for
+	messages). A pattern is applied only if its regex matches as many times as the pattern expects
+	(see Pattern). The patterns of a Group are tried in order, each on what the ones before it that
+	were applied made, and their result is kept only if every one of them was applied; otherwise the
+	text stays as it was before the group. Returns the result, and whether every pattern was
+	applied; prints a warning for each pattern that was not (the signal that an extension update
+	changed the code), showing where a regex with too many matches found its first few, and for each
+	group of several patterns left out."""
 	ok = True
 	for entry in file_patterns:
 		group = entry if isinstance(entry, list) else [entry]
@@ -1205,16 +1018,14 @@ def apply_patterns(name: str, text: str, file_patterns: list[Pattern | Group]) -
 
 
 def js_syntax_error(text: str, input_type: str) -> str | None:
-	"""Return None if node parses `text` as JS that is loaded as `input_type`
-	("module" or "commonjs"). Otherwise, return node's message for the first
-	syntax error, with the number of the line of `text` that the error is
-	on, as JS counts lines (node does not say where in a long line an error
-	is); or, if node's output does not have such a message, the end of that
-	output."""
+	"""Return None if node parses `text` as JS that is loaded as `input_type` ("module" or
+	"commonjs"). Otherwise, return node's message for the first syntax error, with the number of the
+	line of `text` that the error is on, as JS counts lines (node does not say where in a long line
+	an error is); or, if node's output does not have such a message, the end of that output."""
 	assert input_type in ("module", "commonjs"), input_type
-	# node's stderr goes to a file, not a pipe: node exits without waiting
-	# for a pipe to take all of a long output, and its output holds the
-	# whole line of the error, which a bundle can make megabytes long.
+	# node's stderr goes to a file, not a pipe: node exits without waiting for a pipe to take all of
+	# a long output, and its output holds the whole line of the error, which a bundle can make
+	# megabytes long.
 	with tempfile.TemporaryFile() as stderr:
 		result = subprocess.run(["node", "--input-type=" + input_type, "--check"],
 		                        input=text.encode("utf-8"), stderr=stderr)
@@ -1222,8 +1033,8 @@ def js_syntax_error(text: str, input_type: str) -> str | None:
 			return None
 		stderr.seek(0)
 		output = stderr.read().decode("utf-8", errors="replace")
-	# node prints "[stdin]:<line number>", that line of `text`, and further
-	# down, the message, right above a stack trace.
+	# node prints "[stdin]:<line number>", that line of `text`, and further down, the message, right
+	# above a stack trace.
 	message = re.search(r"^(SyntaxError: .*)\n    at ", output, re.MULTILINE)
 	line    = re.search(r"^\[stdin\]:(\d+)$", output, re.MULTILINE)
 	if not (message and line):
@@ -1232,12 +1043,10 @@ def js_syntax_error(text: str, input_type: str) -> str | None:
 
 
 def patch_file(path: Path, file_patterns: list[Pattern | Group], input_type: str | None) -> bool:
-	"""Apply `file_patterns` to one file. The pristine original is kept at
-	<name>.orig-font and is re-read as the input on every run. `input_type`
-	says how a JS file is loaded (see JS_INPUT_TYPES), and is None for any
-	other file; a JS file is left as it was if node does not parse its
-	patched text. Returns True when every pattern was applied and the file
-	was written."""
+	"""Apply `file_patterns` to one file. The pristine original is kept at <name>.orig-font and is
+	re-read as the input on every run. `input_type` says how a JS file is loaded (see
+	JS_INPUT_TYPES), and is None for any other file; a JS file is left as it was if node does not
+	parse its patched text. Returns True when every pattern was applied and the file was written."""
 	if not path.is_file():
 		print(f"  {path.name}: missing, skipped")
 		return False
@@ -1263,8 +1072,8 @@ def patch_file(path: Path, file_patterns: list[Pattern | Group], input_type: str
 
 
 def create_file(path: Path, source: Path, file_patterns: list[Pattern | Group]) -> bool:
-	"""Write the file `path`: the extension file `source` with
-	`file_patterns` applied. Returns True when every pattern was applied."""
+	"""Write the file `path`: the extension file `source` with `file_patterns` applied. Returns True
+	when every pattern was applied."""
 	if not source.is_file():
 		print(f"  {path.name}: its source {source.name} is missing, skipped")
 		return False
@@ -1274,8 +1083,8 @@ def create_file(path: Path, source: Path, file_patterns: list[Pattern | Group]) 
 
 
 def undo_dir(ext_dir: Path) -> None:
-	"""Restore every .orig-font backup under `ext_dir` and delete it, and
-	delete the CREATED_FILES."""
+	"""Restore every .orig-font backup under `ext_dir` and delete it, and delete the
+	CREATED_FILES."""
 	backups = list(ext_dir.rglob(f"*{BACKUP_SUFFIX}"))
 	created = [ext_dir / rel for rel in CREATED_FILES if (ext_dir / rel).exists()]
 	if not backups and not created:
