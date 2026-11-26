@@ -268,8 +268,8 @@ def cli_settings(lineup: list[tuple[str, str]]) -> str:
 	set model still wins) and whose modelPicker replaces the picker's built-in rows with `lineup`,
 	(model ID, label) pairs in order. The CLI keeps its Default row in front of them, drops the rows
 	the account can't use (and Mythos whenever it lacks the server's model list), appends the
-	session's model when it is not among them, and describes each lineup row as "Custom model
-	(<ID>)"."""
+	session's model when it is not among them, and describes each lineup row as
+	"Custom model (<ID>)"."""
 	options = [{"model": model, "label": label} for model, label in lineup]
 	return js_literal({
 		"env":         {"ANTHROPIC_DEFAULT_MODEL": DEFAULT_MODEL},
@@ -477,16 +477,18 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# `## **Title**`) gets the heading's weight, not the 900 of the browser's `bolder`. In
 			# dark, non-high-contrast themes, the text is #bbb (a little dimmer than the #ccc text
 			# of VS Code's Dark Modern), unless the reply failed (and so is in the theme's error
-			# color). Inline code (code outside a <pre> and with no class attribute; the "★ Insight"
-			# header and footer have one) under the markdown component's root class (which another,
-			# smaller markdown renderer reuses), in replies and elsewhere (thinking, compaction
-			# summaries, ...), gets no background, no padding (whose vertical part, at display
-			# scales such as 125%, also drew the code a device pixel below the text's baseline), the
-			# color of the text around it instead of the theme's color for preformatted text (yellow
-			# in some dark themes), and the x-height of the text around it (PARENT_X_HEIGHT) instead
-			# of the editor's font size, with a line height of 1, because at the replies' 1.6, some
-			# editor fonts made lines with inline code up to 2px taller than the others. Inline code
-			# in markdown that is all set in the monospace font (slash-command results and
+			# color).
+			#
+			# Inline code (code outside a <pre> and with no class attribute; the "★ Insight" header
+			# and footer have one) under the markdown component's root class (which another, smaller
+			# markdown renderer reuses), in replies and elsewhere (thinking, compaction summaries,
+			# ...), gets no background, no padding (whose vertical part, at display scales such as
+			# 125%, also drew the code a device pixel below the text's baseline), the color of the
+			# text around it instead of the theme's color for preformatted text (yellow in some dark
+			# themes), and the x-height of the text around it (PARENT_X_HEIGHT) instead of the
+			# editor's font size, with a line height of 1, because at the replies' 1.6, some editor
+			# fonts made lines with inline code up to 2px taller than the others. Inline code in
+			# markdown that is all set in the monospace font (slash-command results and
 			# AskUserQuestion option previews) keeps its stock look, whose background is all that
 			# sets it apart from the monospace text around it.
 			Pattern(re.compile(r"(\.root_([\w-]+) code\{[^}]*var\(--app-inline-code-foreground\)[^}]*\})"),
