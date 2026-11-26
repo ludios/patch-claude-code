@@ -145,26 +145,45 @@ def test_pattern_is_applied_only_with_the_expected_number_of_matches() -> None:
 	assert patcher.apply_patterns("t.js", "a;a;", [sweep]) == ("b;b;", True)
 
 
+def syntax_error_on_line(error: str | None, line: int) -> bool:
+	"""Return whether `error`, from js_syntax_error, is a syntax error on
+	line `line`, whatever words node's version puts it in."""
+	return error is not None and error.startswith("SyntaxError: ") and error.endswith(f" (line {line})")
+
+
 @needs_node
 def test_js_syntax_error_depends_on_how_the_file_is_loaded() -> None:
 	assert patcher.js_syntax_error("export let x=1;", "module") is None
-	assert patcher.js_syntax_error("export let x=1;", "commonjs") == "SyntaxError: Unexpected token 'export' (line 1)"
+	assert syntax_error_on_line(patcher.js_syntax_error("export let x=1;", "commonjs"), 1)
 	# Only a module is always in strict mode.
 	assert patcher.js_syntax_error("with(Math)x=1;", "commonjs") is None
-	assert patcher.js_syntax_error("with(Math)x=1;", "module") == (
-		"SyntaxError: Strict mode code may not include a with statement (line 1)")
+	assert syntax_error_on_line(patcher.js_syntax_error("with(Math)x=1;", "module"), 1)
 
 
 @needs_node
 def test_js_syntax_error_is_reported_for_a_line_longer_than_a_pipe_holds() -> None:
 	text = "a=1;\n" * 3 + "b=2;" * 100_000 + ")"
-	assert patcher.js_syntax_error(text, "module") == "SyntaxError: Unexpected token ')' (line 4)"
+	assert syntax_error_on_line(patcher.js_syntax_error(text, "module"), 4)
+
+
+def test_every_patched_js_file_has_an_input_type() -> None:
+	assert {rel for rel in patcher.patterns(True) if rel.endswith("js")} == set(patcher.JS_INPUT_TYPES)
 
 
 @needs_node
-def test_patch_that_breaks_syntax_leaves_file_as_it_was(target: Path) -> None:
+def test_patch_that_breaks_syntax_leaves_file_as_it_was(target: Path, capsys: pytest.CaptureFixture[str]) -> None:
 	assert patcher.patch_file(target, PATTERNS, "module")
 	assert not patcher.patch_file(target, [patcher.Pattern(re.compile(r"size=13"), "size=)")], "module")
 	assert target.read_bytes() == PATCHED
 	assert backup_of(target).read_bytes() == ORIGINAL
 	assert_no_temp_files(target.parent)
+	assert "the patched file would not parse" in capsys.readouterr().out
+
+
+@needs_node
+def test_original_that_node_does_not_parse_is_not_blamed_on_the_patch(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+	path = tmp_path / "index.js"
+	path.write_bytes(b"export let size=13;\n")
+	assert not patcher.patch_file(path, PATTERNS, "commonjs")
+	assert path.read_bytes() == b"export let size=13;\n"
+	assert "node does not parse even the original as commonjs JS" in capsys.readouterr().out

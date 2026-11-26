@@ -172,8 +172,9 @@ backups and re-read as the input on every run, so re-running (even with
 newly added patterns) is idempotent. Every file is written whole to a
 .patching file and then renamed into place, so an interrupted run leaves no
 half-written file (in particular, no truncated backup). A patched JS file
-is written only if node finds no syntax error in it; otherwise, the file
-stays as it was before the run. Re-run after every
+is written only if node (which must be on the PATH) does not find a syntax
+error in it; otherwise, the file stays as it was before the run. Re-run
+after every
 extension update, then reload the VS Code window; run with --undo to
 restore the originals and delete the created files. The native binary gets
 no backup (it is ~300 MB) and --undo leaves its interpreter alone, since
@@ -1198,7 +1199,10 @@ def js_syntax_error(text: str, input_type: str) -> str | None:
 	"""Return None if node parses `text` as JS that is loaded as `input_type`
 	("module" or "commonjs"). Otherwise, return node's message for the first
 	syntax error, with the number of the line of `text` that the error is
-	on. (node does not say where in a long line an error is.)"""
+	on, as JS counts lines (node does not say where in a long line an error
+	is); or, if node's output does not have such a message, the end of that
+	output."""
+	assert input_type in ("module", "commonjs"), input_type
 	# node's stderr goes to a file, not a pipe: node exits without waiting
 	# for a pipe to take all of a long output, and its output holds the
 	# whole line of the error, which a bundle can make megabytes long.
@@ -1214,7 +1218,7 @@ def js_syntax_error(text: str, input_type: str) -> str | None:
 	message = re.search(r"^(SyntaxError: .*)\n    at ", output, re.MULTILINE)
 	line    = re.search(r"^\[stdin\]:(\d+)$", output, re.MULTILINE)
 	if not (message and line):
-		return f"node exited with status {result.returncode}"
+		return f"node exited with status {result.returncode}: {output.strip()[-300:]}"
 	return f"{message[1]} (line {line[1]})"
 
 
@@ -1222,8 +1226,8 @@ def patch_file(path: Path, file_patterns: list[Pattern | Group], input_type: str
 	"""Apply `file_patterns` to one file. The pristine original is kept at
 	<name>.orig-font and is re-read as the input on every run. `input_type`
 	says how a JS file is loaded (see JS_INPUT_TYPES), and is None for any
-	other file; a JS file that the patterns would give a syntax error is
-	left as it was. Returns True when every pattern matched and the file was
+	other file; a JS file is left as it was if node does not parse its
+	patched text. Returns True when every pattern matched and the file was
 	written."""
 	if not path.is_file():
 		print(f"  {path.name}: missing, skipped")
@@ -1231,11 +1235,19 @@ def patch_file(path: Path, file_patterns: list[Pattern | Group], input_type: str
 	backup = path.with_name(path.name + BACKUP_SUFFIX)
 	if not backup.exists():
 		write_atomically(backup, path.read_bytes())
-	text, ok = apply_patterns(path.name, backup.read_bytes().decode("utf-8"), file_patterns)
+	original = backup.read_bytes().decode("utf-8")
+	text, ok = apply_patterns(path.name, original, file_patterns)
 	if input_type is not None:
 		error = js_syntax_error(text, input_type)
 		if error is not None:
-			print(f"  {path.name}: WARNING: left as it was, because the patched file would not parse: {error}")
+			# Tell a bad patch from a check that cannot pass.
+			original_error = js_syntax_error(original, input_type)
+			if original_error is None:
+				reason = f"the patched file would not parse: {error}"
+			else:
+				reason = (f"node does not parse even the original as {input_type} JS (is node too old,"
+				          f" or is the file's entry in JS_INPUT_TYPES wrong?): {original_error}")
+			print(f"  {path.name}: WARNING: left as it was, because {reason}")
 			return False
 	write_atomically(path, text.encode("utf-8"))
 	return ok
@@ -1276,7 +1288,7 @@ def main() -> None:
 	undo   = "--undo" in args
 	mythos = "--no-mythos" not in args
 	if not undo and shutil.which("node") is None:
-		sys.exit("node is not installed; it is needed to check the syntax of the patched JS files")
+		sys.exit("node is not on the PATH; it is needed to check the syntax of the patched JS files")
 
 	dirs = extension_dirs()
 	interpreter = None if undo else nixos_interpreter()
