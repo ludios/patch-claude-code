@@ -127,6 +127,13 @@ def test_failed_interpreter_patch_leaves_no_partial_copy(tmp_path: Path, monkeyp
 	assert_no_temp_files(tmp_path)
 
 
+@pytest.mark.skipif(not Path("/etc/NIXOS").exists(), reason="not on NixOS")
+def test_nixos_without_patchelf_exits_with_a_message(monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(patcher.shutil, "which", lambda name: None)
+	with pytest.raises(SystemExit, match="patchelf is not on the PATH"):
+		patcher.nixos_interpreter()
+
+
 def test_write_atomically_keeps_permission_bits(target: Path) -> None:
 	target.chmod(0o600)
 	patcher.write_atomically(target, PATCHED)

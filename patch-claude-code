@@ -867,10 +867,12 @@ def patchelf(*args: str | Path) -> str:
 
 
 def nixos_interpreter() -> str | None:
-	"""Return the dynamic loader that ELF binaries need on NixOS, or None when not running on
-	NixOS."""
+	"""Return the dynamic loader that ELF binaries need on NixOS, or None when not running on NixOS.
+	Raises SystemExit on NixOS when patchelf is not on the PATH."""
 	if not Path("/etc/NIXOS").exists():
 		return None
+	if shutil.which("patchelf") is None:
+		sys.exit("patchelf is not on the PATH; on NixOS, it is needed to set the native binary's interpreter")
 	return patchelf("--print-interpreter", NIXOS_LOADER_DONOR)
 
 
