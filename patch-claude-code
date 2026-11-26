@@ -20,93 +20,31 @@ fit on one row, and, on NixOS, so its native binary can run at all.
 VS Code injects the real editor font into every webview as the --vscode-editor-font-family /
 --vscode-editor-font-size (px) CSS variables, but the extension overwrites both variables from the
 chat.editor.* settings (defaults: "monospace" / 12px, i.e. Consolas at 12px on Windows), and several
-surfaces hardcode their own sizes besides. This script patches:
+surfaces hardcode their own sizes besides.
 
-  extension.js       - source that override (and its change listener) from editor.* instead of
-                       chat.editor.*, making the two variables trustworthy everywhere in the
-                       webview; launch the CLI with MODEL_LINEUP as its model picker and
-                       DEFAULT_MODEL as its default model, and put the model rows it answers with in
-                       lineup order, name-only, re-adding Mythos when the CLI hides it; give a chat
-                       tab the RUNNING_ICON while its session is running; have the webview's request
-                       to open an address show the commit instead, for a commit link's address (with
-                       commit-links.js, from this script's directory)
+This script patches the following files; the comment on each of its patterns tells what that pattern
+changes, and why:
+
+  extension.js       - the source of the two font variables (editor.* instead of chat.editor.*); the
+                       model picker and default model that the CLI is launched with (MODEL_LINEUP,
+                       DEFAULT_MODEL), and the order and labels of the model rows that it answers
+                       with; RUNNING_ICON on the tab of a running chat; opening the commit of a
+                       commit link (with commit-links.js, from this script's directory)
   resources/claude-logo-running.svg
                      - created: the plain logo, spinning
-  webview/index.css  - give each monospace rule whose own font-size is small (under 14px, a fraction
-                       of an em, a percentage, inherit, or the chat font size, possibly minus some
-                       px) var(--vscode-editor-font-size) instead (tool IN/OUT rows, markdown code
-                       blocks, slash-command echoes, permission requests, pills, git summaries,
-                       changed-file lists, MCP dialogs, ...); also bring shrunken chat-font text
-                       back to the normal chat size: the answered-AskUserQuestion review box; the
-                       secondary line under tool headers ("Answered · N questions", "Added N lines",
-                       ...); and the "[Show Tab]" link in the tool headers of Claude in Chrome; set
-                       tool names in tool call headers (and the other labels that share their class,
-                       such as "Advisor") at weight 500 instead of bold, and the monospace text
-                       after them (such as a file link) at the x-height of the text around it; set
-                       off prompts in the chat (in dark, non-high-contrast themes, with a colored
-                       background and near-white text); put Inter Display ahead of the chat font
-                       (and give text inputs the page's font, and the input footer's fixed-width
-                       texts tabular digits); set the text of assistant replies at a line height of
-                       1.6 (in dark, non-high-contrast themes, in #bbb, a little dimmer than Dark
-                       Modern's text), with headings at weight 600 instead of bold, with 1em between
-                       adjacent paragraphs that are not in a list or a quote; set inline code in
-                       markdown (in replies, thinking, compaction summaries, ..., but not in
-                       monospace slash-command results and option previews) in the color and at the
-                       x-height of the text around it, with no background or padding; draw markdown
-                       tables with slightly brighter lines, rounded corners, .5em of padding at the
-                       left and right of each cell, and the first lines of a row's cells on one
-                       baseline; in replies, also put 1em of space above and below each table, like
-                       between paragraphs; draw VS Code's square scrollbars instead of Chrome's,
-                       with vertical ones 14px wide (the editor's default), and keep the fade at the
-                       bottom of the chat off its scrollbar; wrap the command in a Bash (or
-                       PowerShell) tool call's IN row; show a clipped tool call cell whose text is
-                       one <pre> as exactly 3 lines, without the fade, and under it, how many more
-                       lines it hides (counted by an effect added in index.js); pulse the dot of the
-                       input footer's Agents pill while it is the running dot; fit the spinner row
-                       that the chat keeps for background tasks (see index.js) on one line; draw
-                       every link in markdown (commit links included), and inline code inside such a
-                       link, without an underline, as links that are children of paragraphs already
-                       are (unless VS Code's accessibility.underlineLinks setting is on); break the
-                       ID of a commit link (see index.js) across lines only where the ID alone is
-                       wider than the line, so that a table keeps the IDs whole; make the question
-                       (for drags that start in it, once index.js keeps a press on it from losing
-                       the focus) and option preview of a pending AskUserQuestion prompt selectable,
-                       and its options and question tabs (once index.js marks them); raise the
-                       maximum width of the input box (and of the permission prompts) from 680px to
-                       56 times the chat font size, or 680px if that is wider
-  webview/monaco.css - point --monaco-monospace-font (code in Monaco's hovers and select boxes) at
-                       the editor font
-  webview/index.js   - pass the family variable into the embedded Monaco diff editors (they already
-                       take their size from the size variable); hide the model picker's Default row,
-                       checking the row the default resolves to instead; show the tokens in context
-                       (e.g. "152k") right of the input footer's prompt-cache clock; stop pinning
-                       each prompt to the top of the chat while its turn scrolls by, and show it in
-                       full instead of behind "Show more"; make the component that draws most tool
-                       calls' IN and OUT cells (and the Write tool's preview) count the lines that
-                       it hides; have the webview's own copy listener make the copy of every
-                       selection (not just of those with math in them), from when the webview
-                       starts, and insert copy-as-markdown.js (from this script's directory), which
-                       replaces the plain text of such a copy with markdown when the selection
-                       includes rendered markdown (copying commit links as their text); insert
-                       commit-links.js, whose remark plugin makes each commit ID in the prose and
-                       inline code of markdown with live links a link to COMMIT_SCHEME + the ID,
-                       inside inline code (an ID in prose gets inline code of its own), keep those
-                       addresses through react-markdown's URL sanitizing, and have a click on such a
-                       link ask the extension to open its address, and its "Copy Link" copy the ID;
-                       mark the options and question tabs of an AskUserQuestion prompt for the CSS
-                       to make selectable, and have each such option or tab ignore a click that ends
-                       a drag that selected some of that option's or tab's text, and while a mouse
-                       button is held, have pointing at an option not switch the option preview to
-                       it; have a press on the prompt's question focus the box that scrolls the
-                       question and its options (so that the prompt's focus handler does not move
-                       the focus away, which would keep a drag that starts in the question from
-                       selecting its text); keep each session's background tasks that the CLI counts
-                       as activity, and report a session as running (for its tab icon) while any of
-                       them runs, not just while an agent or a workflow does, and show the input
-                       footer's Agents pill (which opens the Agent map) also while any of those
-                       tasks that are not agents runs, with their number in its label; after a turn,
-                       while any of those tasks runs, keep the chat's spinner row, labeled with
-                       their number and descriptions, opening the Agent map when clicked
+  webview/index.css  - the font size of monospace text, and of chat-font text that some surfaces
+                       shrink; Inter Display, ahead of the chat font; prompts; the text, inline code
+                       and tables of markdown; links; scrollbars; tool calls (the weight of their
+                       names, wrapped Bash commands, counts of hidden lines); selectable text in
+                       AskUserQuestion prompts; the background-task indicators; the width of the
+                       input box
+  webview/monaco.css - the font of code in Monaco's hovers and select boxes
+  webview/index.js   - the font family of the Monaco diff editors; the model picker's rows; the
+                       tokens-in-context count; prompts (not pinned, and shown in full); counts of
+                       hidden lines in tool calls; copying as markdown (with copy-as-markdown.js,
+                       from this script's directory); commit links (with commit-links.js);
+                       selectable text in AskUserQuestion prompts; the background-task indicators
+                       (in the tab icon, the Agents pill and the spinner row)
   resources/native-binary/claude
                      - on NixOS only: point its ELF interpreter at the system's dynamic loader
                        (taken from /run/current-system/sw/bin/sh), since the FHS loader it expects
