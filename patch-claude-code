@@ -878,8 +878,9 @@ def patch_interpreter(path: Path, interpreter: str) -> bool:
 	"""Set the ELF interpreter of the binary at `path` to the loader path `interpreter`, unless it
 	already is, which saves rewriting the ~300 MB file. The patched copy is renamed over the
 	original, so a running binary (which can't be opened for writing) gets patched too, and an
-	interrupted run leaves no half-written binary. Re-running after a NixOS upgrade moves it to the
-	new loader. Returns True when the interpreter ends up set."""
+	interrupted run leaves no half-written binary. If patching fails or is interrupted, the partial
+	copy is deleted. Re-running after a NixOS upgrade moves it to the new loader. Returns True when
+	the interpreter ends up set."""
 	if not path.is_file():
 		print(f"  {path.name}: missing, skipped")
 		return False
@@ -888,8 +889,12 @@ def patch_interpreter(path: Path, interpreter: str) -> bool:
 		print(f"  {path.name}: interpreter already {interpreter}")
 	else:
 		patched = path.with_name(path.name + TEMP_SUFFIX)
-		patchelf("--set-interpreter", interpreter, "--output", patched, path)
-		patched.replace(path)
+		try:
+			patchelf("--set-interpreter", interpreter, "--output", patched, path)
+			patched.replace(path)
+		except BaseException:
+			patched.unlink(missing_ok=True)
+			raise
 		print(f"  {path.name}: interpreter {current} -> {interpreter}")
 	return True
 

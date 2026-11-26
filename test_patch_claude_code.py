@@ -9,6 +9,7 @@ import importlib.util
 import os
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -109,6 +110,21 @@ def test_interrupted_undo_keeps_backup(target: Path, monkeypatch: pytest.MonkeyP
 	patcher.undo_dir(target.parent)
 	assert not backup_of(target).exists()
 	assert target.read_bytes() == ORIGINAL
+
+
+def test_failed_interpreter_patch_leaves_no_partial_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	binary = tmp_path / "claude"
+	binary.write_bytes(b"ELF whole")
+	def patchelf(*args: str | Path) -> str:
+		if args[0] == "--print-interpreter":
+			return "/lib64/ld-linux-x86-64.so.2"
+		Path(args[args.index("--output") + 1]).write_bytes(b"ELF ha")
+		raise subprocess.CalledProcessError(1, "patchelf")
+	monkeypatch.setattr(patcher, "patchelf", patchelf)
+	with pytest.raises(subprocess.CalledProcessError):
+		patcher.patch_interpreter(binary, "/nix/store/loader")
+	assert binary.read_bytes() == b"ELF whole"
+	assert_no_temp_files(tmp_path)
 
 
 def test_write_atomically_keeps_permission_bits(target: Path) -> None:
