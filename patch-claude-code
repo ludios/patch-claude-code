@@ -15,8 +15,8 @@ on a commit ID in the chat shows that commit, so a chat's editor tab shows a spi
 session runs (background tasks included), so its input footer counts the running background tasks
 that are not agents, so the chat keeps a spinner after a turn while background tasks run, naming
 them, so its input box can grow wide enough (where the panel has the room) for all of its footer to
-fit on one row, so signing in doesn't open a browser by itself, and, on NixOS, so its native binary
-can run at all.
+fit on one row, so the extension doesn't open a browser when the user signs in to Claude Code
+(except through a gateway), and, on NixOS, so its native binary can run at all.
 
 VS Code injects the real editor font into every webview as the --vscode-editor-font-family /
 --vscode-editor-font-size (px) / --vscode-editor-font-weight CSS variables, but the extension
@@ -32,7 +32,7 @@ script changes, with the main things that change in each:
                        the CLI's answer to initialize() (re-adding Mythos when the CLI hides it);
                        RUNNING_ICON on the tab of a running chat; opening the commit of a commit
                        link (with commit-links.js, from this script's directory); not opening a
-                       browser when signing in
+                       browser for the sign-in to Claude Code
   resources/claude-logo-running.svg
                      - created: the plain logo, spinning
   webview/index.css  - the font size of monospace text, and of chat-font text that some surfaces
