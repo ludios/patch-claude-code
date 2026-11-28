@@ -15,7 +15,8 @@ on a commit ID in the chat shows that commit, so a chat's editor tab shows a spi
 session runs (background tasks included), so its input footer counts the running background tasks
 that are not agents, so the chat keeps a spinner after a turn while background tasks run, naming
 them, so its input box can grow wide enough (where the panel has the room) for all of its footer to
-fit on one row, and, on NixOS, so its native binary can run at all.
+fit on one row, so signing in doesn't open a browser by itself, and, on NixOS, so its native binary
+can run at all.
 
 VS Code injects the real editor font into every webview as the --vscode-editor-font-family /
 --vscode-editor-font-size (px) / --vscode-editor-font-weight CSS variables, but the extension
@@ -30,7 +31,8 @@ script changes, with the main things that change in each:
                        (MODEL_LINEUP, DEFAULT_MODEL), and the order and labels of the model rows in
                        the CLI's answer to initialize() (re-adding Mythos when the CLI hides it);
                        RUNNING_ICON on the tab of a running chat; opening the commit of a commit
-                       link (with commit-links.js, from this script's directory)
+                       link (with commit-links.js, from this script's directory); not opening a
+                       browser when signing in
   resources/claude-logo-running.svg
                      - created: the plain logo, spinning
   webview/index.css  - the font size of monospace text, and of chat-font text that some surfaces
@@ -49,7 +51,7 @@ script changes, with the main things that change in each:
                        (with copy-as-markdown.js, from this script's directory); commit links (with
                        commit-links.js); selectable text in AskUserQuestion prompts; the
                        background-task indicators (in the tab icon, the Agents pill and the spinner
-                       row)
+                       row); the label of the sign-in URL
   resources/native-binary/claude
                      - on NixOS only: its ELF interpreter, which becomes the system's dynamic loader
                        (taken from /run/current-system/sw/bin/sh), since the FHS loader that the
@@ -795,6 +797,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r'onClick:()=>\8("footer_pill")}),'
 				        r"\6&&!pccLabel\7label:pccLabel||void 0,"),
 			],
+			# The sign-in doesn't open a browser (see extension.js), so have the "Continue in
+			# browser" screen's label for the URL just say to open it. (A gateway sign-in shows a
+			# label of its own.)
+			Pattern(re.compile(re.escape("\"If the browser didn't open, or shows a connection error for localhost, visit this URL:\"")),
+			        '"Open this URL in a browser:"'),
 		],
 		"extension.js": [
 			# Feed the webview override from editor.* instead of chat.editor.* (covers
@@ -838,6 +845,15 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(async openURL\(([\w$]+)\)\{)(?=if\(([\w$]+)\.env\.remoteName\))"),
 			        lambda match: f"{match[1]}if({match[2]}.startsWith({scheme}))"
 			                      f"return({commit_links})({scheme}).open({match[3]},this.cwd,{match[2]});"),
+			# Don't open the default browser when signing in. Upstream, a sign-in sends the webview's
+			# "Continue in browser" screen the manual URL (whose page shows a code to paste into that
+			# screen) and then opens the automatic URL (whose page gives the code to the CLI through
+			# localhost). A pasted code reaches the CLI without that (see submit_oauth_code). A
+			# gateway sign-in (see onCode) still opens its browser URL.
+			Pattern(re.compile(r"(automaticUrl:([\w$]+).{0,3000}?)"
+			                   r"try\{await [\w$]+\(this\.openURL\(\2\),[\w$]+\)\}catch\(([\w$]+)\)\{"
+			                   r"if\(\3 instanceof [\w$]+\)throw \3;this\.logger\.warn\(`Failed to open browser: \$\{\3\}`\)\}"),
+			        r"\1"),
 		],
 	}
 
