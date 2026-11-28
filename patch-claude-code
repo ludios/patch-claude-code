@@ -797,11 +797,13 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r'onClick:()=>\8("footer_pill")}),'
 				        r"\6&&!pccLabel\7label:pccLabel||void 0,"),
 			],
-			# The sign-in doesn't open a browser (see extension.js), so have the "Continue in
-			# browser" screen's label for the URL just say to open it. (A gateway sign-in shows a
-			# label of its own.)
-			Pattern(re.compile(re.escape("\"If the browser didn't open, or shows a connection error for localhost, visit this URL:\"")),
-			        '"Open this URL in a browser:"'),
+			# The sign-in to Claude Code doesn't open a browser (see extension.js), so have the
+			# "Continue in browser" screen's fallback label for the URL just say to open it. A
+			# gateway sign-in, which may open a browser, keeps the upstream fallback (shown when the
+			# gateway's CLI gives no label of its own).
+			Pattern(re.compile(r"(([\w$]+)\?\.verificationUriLabel\?\?)"
+			                   r"(\"If the browser didn't open, or shows a connection error for localhost, visit this URL:\")"),
+			        r'\1(\2?\3:"Open this URL in a browser:")'),
 		],
 		"extension.js": [
 			# Feed the webview override from editor.* instead of chat.editor.* (covers
@@ -845,15 +847,18 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(async openURL\(([\w$]+)\)\{)(?=if\(([\w$]+)\.env\.remoteName\))"),
 			        lambda match: f"{match[1]}if({match[2]}.startsWith({scheme}))"
 			                      f"return({commit_links})({scheme}).open({match[3]},this.cwd,{match[2]});"),
-			# Don't open the default browser when signing in. Upstream, a sign-in sends the webview's
-			# "Continue in browser" screen the manual URL (whose page shows a code to paste into that
-			# screen) and then opens the automatic URL (whose page gives the code to the CLI through
-			# localhost). A pasted code reaches the CLI without that (see submit_oauth_code). A
-			# gateway sign-in (see onCode) still opens its browser URL.
-			Pattern(re.compile(r"(automaticUrl:([\w$]+).{0,3000}?)"
+			# Don't open the default browser when the user signs in to Claude Code. Upstream, the
+			# sign-in sends the webview's "Continue in browser" screen the manual URL (whose page
+			# shows a code to paste into that screen) and then opens the automatic URL (whose page
+			# gives the code to the CLI through localhost). A pasted code reaches the CLI even if
+			# the automatic URL is never opened (see submit_oauth_code). The statement that opens it
+			# becomes an empty statement, so that a condition before it cannot take the statement
+			# after it as its body. A gateway sign-in (see onCode) still opens the browser URL that
+			# its gateway gives, if any.
+			Pattern(re.compile(r"(automaticUrl:([\w$]+)(?![\w$]).{0,3000}?)"
 			                   r"try\{await [\w$]+\(this\.openURL\(\2\),[\w$]+\)\}catch\(([\w$]+)\)\{"
 			                   r"if\(\3 instanceof [\w$]+\)throw \3;this\.logger\.warn\(`Failed to open browser: \$\{\3\}`\)\}"),
-			        r"\1"),
+			        r"\1;"),
 		],
 	}
 
