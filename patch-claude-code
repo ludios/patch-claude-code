@@ -848,13 +848,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			],
 			# Have the webview's request to open an address show the commit that a commit link names
 			# (see index.js) instead, looking first in the repository of the directory that the
-			# panel's chats run in (see COMMIT_LINKS's open). This goes before the check that a
-			# confined extension (only on macOS, under some managed settings) makes, which would
-			# refuse the link, as it lets only https links open.
-			Pattern(re.compile(r"(async openURL\(([\w$]+)\)\{)"
-			                   r"(?=(?:if\(this\.isConfined\(\)\)\{[^{}]*\})?if\(([\w$]+)\.env\.remoteName\))"),
-			        lambda match: f"{match[1]}if({match[2]}.startsWith({scheme}))"
-			                      f"return({commit_links})({scheme}).open({match[3]},this.cwd,{match[2]});"),
+			# panel's chats run in (see COMMIT_LINKS's open). A confined extension (only on macOS,
+			# under some managed settings) leaves the link to openURL's own code, which then refuses
+			# every address that is not https. (isConfined exists only from 2.1.332 on.)
+			Pattern(re.compile(r"(async openURL\(([\w$]+)\)\{)"),
+			        lambda match: f"{match[1]}if(!this.isConfined?.()&&{match[2]}.startsWith({scheme}))"
+			                      f'return({commit_links})({scheme}).open(require("vscode"),this.cwd,{match[2]});'),
 			# Don't open the default browser when the user signs in to Claude Code. Upstream, the
 			# sign-in sends the webview's "Continue in browser" screen the manual URL (whose page
 			# shows a code to paste into that screen) and then opens the automatic URL (whose page
