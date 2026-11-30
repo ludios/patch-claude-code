@@ -752,8 +752,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r"\1||\2.pccTasks.value.length>0"),
 				# The input footer shows its Agents pill (just before the model pill), which opens
 				# the Agent map, only while that map has agents. Show it also while any of those
-				# tasks that are not agents runs (the pill counts working agents already). The
-				# footer re-fits its items by itself when the pill appears or goes, and when the
+				# tasks that are not agents runs (the pill counts working agents already). Between
+				# the agents and the flag that says whether to show the pill, the bundle may declare
+				# variables as `X=void 0` (which is what it keeps of a feature that is switched off).
+				# The footer re-fits its items by itself when the pill appears or goes, and when the
 				# text in it changes ...
 				Pattern(re.compile(r"(([\w$]+)=([\w$]+)\.agentMapAgents\.value,(?:[\w$]+=void 0,)*[\w$]+=[\w$]+!==void 0&&)"
 				                   r"\2\.size>0"),
@@ -768,7 +770,9 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# when no agent is working), and show the running dot, with that label in its title
 				# ("2 tasks running · Click to open the agent map", which also shows the numbers
 				# when a narrow footer hides the label), unless an agent waits for permission. The
-				# pill's new parameter goes first, as nothing may follow a rest element.
+				# pill's new parameter goes first, as nothing may follow a rest element. The
+				# statement that declares the label and the title may also declare `X=void 0`
+				# variables.
 				Pattern(re.compile(r"(function [\w$]+\(\{)(count:([\w$]+),dot:([\w$]+),onOpen:[\w$]+[^{}()]*\}\)\{)"
 				                   r"(let ([\w$]+)=[\w$]+\(\3\),([\w$]+)=[\w$]+\(\4\)(?:,[\w$]+=void 0)*;)"),
 				        r'\1pccTasks=0,\2if(pccTasks>0&&\4!=="waiting")\4="running";\5'
