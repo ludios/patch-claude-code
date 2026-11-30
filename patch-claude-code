@@ -16,7 +16,8 @@ session runs (background tasks included), so its input footer counts the running
 that are not agents, so the chat keeps a spinner after a turn while background tasks run, naming
 them, so its input box can grow wide enough (where the panel has the room) for all of its footer to
 fit on one row, so the extension doesn't open a browser when the user signs in to Claude Code
-(except through a gateway), and, on NixOS, so its native binary can run at all.
+(except through a gateway), so a session opened from the Sessions list gets an ordinary chat tab,
+and, on NixOS, so its native binary can run at all.
 
 VS Code injects the real editor font into every webview as the --vscode-editor-font-family /
 --vscode-editor-font-size (px) / --vscode-editor-font-weight CSS variables, but the extension
@@ -32,7 +33,8 @@ script changes, with the main things that change in each:
                        the CLI's answer to initialize() (re-adding Mythos when the CLI hides it);
                        RUNNING_ICON on the tab of a running chat; opening the commit of a commit
                        link (with commit-links.js, from this script's directory); not opening a
-                       browser for the sign-in to Claude Code
+                       browser for the sign-in to Claude Code; ordinary chat tabs (not full-editor
+                       ones) for sessions opened from the Sessions list
   resources/claude-logo-running.svg
                      - created: the plain logo, spinning
   webview/index.css  - the font size of monospace text, and of chat-font text that some surfaces
@@ -854,6 +856,16 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(async openURL\(([\w$]+)\)\{)"),
 			        lambda match: f"{match[1]}if(!this.isConfined?.()&&{match[2]}.startsWith({scheme}))"
 			                      f'return({commit_links})({scheme}).open(require("vscode"),this.cwd,{match[2]});'),
+			# Have the Sessions list (the only sender of the webview's "open_in_editor" request)
+			# open a session, or a new one, in an ordinary chat tab. Upstream passes true as the
+			# fullEditor argument (the fifth after the command's name) of claude-vscode.editor.open,
+			# and the tab then hides the title header, doesn't open the diff of an Edit or Write
+			# permission prompt by itself, and takes the editor's background instead of the
+			# sidebar's. A tab keeps its mode when the window reloads, so a tab opened before this
+			# patch keeps full-editor mode until it is closed.
+			Pattern(re.compile(r'("claude-vscode\.editor\.open",(?:[^,()]+,){3}'
+			                   r'[\w$]+\.request\.newSessionGroupId,)!0(?=,)'),
+			        r"\1void 0"),
 			# Don't open the default browser when the user signs in to Claude Code. Upstream, the
 			# sign-in sends the webview's "Continue in browser" screen the manual URL (whose page
 			# shows a code to paste into that screen) and then opens the automatic URL (whose page
