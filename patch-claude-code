@@ -24,10 +24,12 @@ VS Code injects the real editor font into every webview as the --vscode-editor-f
 overwrites all three from the chat.editor.* settings (defaults: "monospace" / 12px / normal, i.e.
 Consolas at 12px on Windows), and several surfaces hardcode their own sizes besides.
 
-Since 2.1.337, the extension has two looks, picked by its claudeCode.newLook setting (default: off,
-the old look); the webview tells them apart by a function (isNewLook() in the comments here) that
-tests document.body.dataset.look. This script is made for the old look; where the new look's code
-sits in the way of a pattern, the pattern steps around it.
+Since 2.1.333, the extension has two looks, picked by its claudeCode.newLook setting (in 2.1.337,
+default: off, the old look); the webview tells them apart by a function (isNewLook() in the comments
+here) that tests document.body.dataset.look. This script is made for the old look; where the new
+look's code sits in the way of a pattern, the pattern steps around it. The new look loads
+webview/newLook.css instead of webview/index.css, so none of the CSS changes reach it, and some JS
+changes misbehave in it (for one, its Agents pill counts background tasks itself, and then twice).
 
 The comment on each pattern tells what that pattern changes, and why. These are the files that this
 script changes, with the main things that change in each:
@@ -531,11 +533,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        "{body:not(.vscode-reduce-motion) [data-agents-dot=running]>[data-status-dot=running]"
 			        "{animation:pccPulse 1.2s ease-in-out infinite}}"
 			        "@keyframes pccPulse{50%{opacity:.25}}"),
-			# While background tasks run after a turn, index.js marks the element in the chat's
-			# spinner row that holds the spinner as data-pcc-tasks, and a click on it opens the
-			# Agent map. Fit it on one line, cutting off the spinner's label (not its icon) with an
-			# ellipsis, and underline that label on hover. The spinner draws its icon, its label and
-			# a text for screen readers, in that order, as three spans.
+			# While index.js shows background tasks in the chat's spinner row (see TASKS_LABEL), it
+			# marks the element in that row that holds the spinner as data-pcc-tasks, and a click on
+			# it opens the Agent map. Fit it on one line, cutting off the spinner's label (not its
+			# icon) with an ellipsis, and underline that label on hover. The spinner draws its icon,
+			# its label and a text for screen readers, in that order, as three spans.
 			Pattern(re.compile(r"\Z"),
 			        "[data-pcc-tasks]{display:flex;min-width:0;cursor:pointer}"
 			        "[data-pcc-tasks]>*{min-width:0}"
@@ -590,8 +592,9 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r'\4(\2??[]).filter((m)=>m.value!=="default"))'),
 			# Right of the input footer's prompt-cache clock ("60m"), show how many tokens are in
 			# context, styled like the clock's text, with the exact count on hover. It is the count
-			# behind the footer's context pie (which appears only past 50% used), as of the last
-			# main-thread response; 0, so hidden, in new and just-compacted sessions. Like the
+			# behind the footer's context pie (which appears only past the share of the context
+			# that the claudeCode.contextUsageThreshold setting gives, 50% by default), as of the
+			# last main-thread response; 0, so hidden, in new and just-compacted sessions. Like the
 			# clock's text, it is marked fixed-width and re-created only when its length changes, so
 			# the footer re-fits its items only then. The pie's props may hold a spread of an object
 			# literal, and the clock may be shown only in the old look (`isNewLook()?null:clock`).
@@ -623,12 +626,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# component, which clips its content and fades out the bottom of what's left. Have it
 			# say how many lines it hides, under the cell (see count_hidden_lines and the pccCounted
 			# CSS), and mark its cell as one that does, so that the CSS can drop the fade from such
-			# cells only. The component is found by its props (its first two and its last; any
-			# others between, such as opensMore, are skipped). It already runs an effect (which
-			# makes the cell clickable when it clips anything), found by its reading the ref that
-			# the cell is put in; the counting effect goes before it, with the same effect hook, and
-			# runs again whenever the component gets new children. One regex adds both the effect
-			# and the mark, so that a cell is never marked without being counted.
+			# cells only. The component is found by its props (its first two and its last; others
+			# between, such as opensMore, are skipped if they lack a default). It already runs an
+			# effect (which makes the cell clickable when it clips anything), found by its reading
+			# the ref that the cell is put in; the counting effect goes before it, with the same
+			# effect hook, and runs again whenever the component gets new children. One regex adds
+			# both the effect and the mark, so that a cell is never marked without being counted.
 			Pattern(re.compile(r"(function [\w$]+\(\{onOpen:[\w$]+,alwaysOpens:[\w$]+,(?:[\w$]+:[\w$]+,)*children:([\w$]+)\}\)\{"
 			                   r"let ([\w$]+)=[\w$]+\(null\),[^;]*;return )([\w$]+)"
 			                   r"(\(\(\)=>\{let [\w$]+=\3\.current;.*?\{ref:\3,className:[\w$]+\.toolBodyRowContent)(?=,)"),
@@ -797,18 +800,19 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r'\1pccTasks=0,\2if(pccTasks>0&&\4!=="waiting")\4="running";\7'
 				        r'if(pccTasks>0){\6=(\3>0?\6+" · ":"")+pccTasks+(pccTasks===1?" task":" tasks");'
 				        r'if(\4==="running")\5=\6+" running · Click to open the agent map"}'),
-				# The chat shows its spinner row while the session is visibly busy (busy or showing
-				# what a turn saved so far, with the extension host responding, and not held by
-				# another panel) and no permission prompt or question waits. Show it also while the
-				# session is not visibly busy but any of those tasks runs, with the host responding
-				# and the session not held by another panel (visiblyBusy's other two conditions,
-				# copied), with TASKS_LABEL's label in place of the random verbs: given a label, the
-				# row's usual spinner shows it instead of them (the engine surface's spinner, which
-				# takes no label, is not used then). A click on the row opens the Agent map, where
-				# the tasks are listed, by the function that the footer's Agents pill calls when
-				# clicked (which logs the click as one on the pill), as the row stands in for the
-				# pill. That function is the onOpenAgentMap in the props that the same component
-				# gives the footer, about 3 KB after the row: up to 2.1.336, an inline
+				# The chat shows its spinner row while the session is visibly busy (busy, or drawing
+				# a reopened conversation's saved messages before it has loaded, with the extension
+				# host responding, and not held by another panel) and while neither a permission
+				# prompt nor a question waits. Show it also while the session is not visibly busy
+				# but any of those tasks runs, with the host responding and the session not held by
+				# another panel (visiblyBusy's other two conditions, copied), with TASKS_LABEL's
+				# label in place of the random verbs: given a label, the row's usual spinner shows
+				# it instead of them (the engine surface's spinner, which doesn't take a label, is
+				# not used then). A click on the row opens the Agent map, where the tasks are
+				# listed, by the function that the footer's Agents pill calls when clicked (which
+				# logs the click as one on the pill), as the row stands in for the pill. That
+				# function is the onOpenAgentMap in the props that the same component gives the
+				# footer, about 3 KB after the row: up to 2.1.336, an inline
 				# `()=>open("footer_pill")`; since 2.1.337, a variable that holds such a function.
 				# Found by the flag that says when to show the row, which may follow other
 				# declarations in its `let` statement (and pccLabel is declared in that statement).
