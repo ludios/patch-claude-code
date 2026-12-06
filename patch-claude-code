@@ -803,18 +803,20 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# the tasks are listed, by the function that the footer's Agents pill calls when
 				# clicked (which logs the click as one on the pill), as the row stands in for the
 				# pill. That function is the onOpenAgentMap in the props that the same component
-				# gives the footer, about 3 KB after the row. Found by the flag that says when to
-				# show the row, which may follow other declarations in its statement.
-				Pattern(re.compile(r"(let |,)([\w$]+)=(([\w$]+)\.visiblyBusy\.value)"
+				# gives the footer, about 3 KB after the row: up to 2.1.336, an inline
+				# `()=>open("footer_pill")`; since 2.1.337, a variable that holds such a function.
+				# Found by the flag that says when to show the row, which may follow other
+				# declarations in its `let` statement (and pccLabel is declared in that statement).
+				Pattern(re.compile(r"(let (?:[^;]*?,)?)([\w$]+)=(([\w$]+)\.visiblyBusy\.value)"
 				                   r"(&&[^,;]*?\.permissionRequests\.value\.length[^,;]*?&&!\4\.userDialogRequests\.value\.length,"
 				                   r'[\w$]+=[\w$]+\("div",\{className:[\w$]+\.spinnerRow,children:\[?([\w$]+)\("div",\{)'
 				                   r"((?:className:[\w$]+\.spinner,)?children:\2&&\(\4\.engineSurface)"
 				                   r"(\?[^;]*?:\6\([\w$]+,\{)(?=permissionMode:)"
-				                   r"(?=.{0,10000}?onOpenAgentMap:([\w$]+)[,}])"),
+				                   r'(?=.{0,10000}?onOpenAgentMap:(\(\)=>[\w$]+\("footer_pill"\)|[\w$]+)[,}])'),
 				        r"\1pccLabel=!\3&&!\4.context.hostUnresponsive.value&&!\4.heldElsewhere.value"
 				        r"&&(" + TASKS_LABEL + r")(\4.pccTasks.value),\2=(\3||pccLabel)\5"
 				        r'...(pccLabel&&{"data-pcc-tasks":"",title:pccLabel+" · Click to open the agent map",'
-				        r"onClick:()=>\9()}),"
+				        r"onClick:()=>(\9)()}),"
 				        r"\7&&!pccLabel\8label:pccLabel||void 0,"),
 			],
 			# The sign-in to Claude Code doesn't open a browser (see extension.js), so have the
