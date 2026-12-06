@@ -10,7 +10,7 @@
 - The chat's markdown tables look less cramped.
 - The user's prompts in the chat stand out, are shown in full, and scroll with the rest of the
   chat instead of staying pinned to the top of the chat.
-- The chat's scrollbars look like VS Code's own.
+- The scrollbars in the extension's webview look like VS Code's own.
 - The input box can grow wide enough (where the panel has the room) for its entire footer to fit
   on one row.
 - The input footer shows how many tokens are in context.
