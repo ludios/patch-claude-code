@@ -2,7 +2,7 @@
 
 ## The client
 
-- VS Code runs as a remote client of this machine (`~/.vscode-server`). User settings, keybindings and the theme live on the client; only `~/.vscode-server/data/Machine/settings.json` is here (and the client's settings history, under `~/.vscode-server/data/User/History`). Give the user snippets to paste rather than editing files here.
+- VS Code runs as a remote client of this machine (`~/.vscode-server`). User settings, keybindings and the theme live on the client; only `~/.vscode-server/data/Machine/settings.json` is here (and the client's settings history, under `~/.vscode-server/data/User/History`, which shows its fonts and sizes). The client's platform is logged as `clientTargetPlatform` in `~/.vscode-server/data/logs/*`. Give the user snippets to paste rather than editing files here.
 - Ctrl+PgUp/PgDn that skips two tabs, or seems to follow MRU order, among Claude Code webview tabs is probably anthropics/claude-code#98817: a key pressed in a webview is forwarded to the workbench, and a native menu with the same accelerator dispatches the command again (on Windows, VS Code builds a native menu only with `window.titleBarStyle: native`). Workaround: remove the default `workbench.action.nextEditor` / `previousEditor` bindings on those keys and bind them to `runCommands` wrapping `nextEditorInGroup` / `previousEditorInGroup`, which no menu item carries. Not confirmed to work.
 
 ## What a reload kills (2.1.332, verified live)
