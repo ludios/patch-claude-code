@@ -766,32 +766,35 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# the Agent map, only while that map has agents. Show it also while any of those
 				# tasks that are not agents runs (the pill counts working agents already). Between
 				# the agents and the flag that says whether to show the pill, the bundle may declare
-				# other variables (such as the new look's own words for running tasks), and the flag
-				# may test those first (`words?!0:agents.size>0`). The footer re-fits its items by
-				# itself when the pill appears or goes, and when the text in it changes ...
-				Pattern(re.compile(r"(([\w$]+)=([\w$]+)\.agentMapAgents\.value,[^;]*?[\w$]+=[\w$]+!==void 0&&[^;]*?)"
-				                   r"(?<![\w$])\2\.size>0"),
+				# other variables (each without commas or braces, such as the new look's own words
+				# for running tasks), and the flag may test those words first
+				# (`words?!0:agents.size>0`). The footer re-fits its items by itself when the pill
+				# appears or goes, and when the text in it changes ...
+				Pattern(re.compile(r"(([\w$]+)=([\w$]+)\.agentMapAgents\.value,(?:[\w$]+=[^,;{}]*,)*"
+				                   r"[\w$]+=[\w$]+!==void 0&&(?:\([\w$]+\?!0:)?)\2\.size>0"),
 				        r"\1(\2.size>0||" + non_agent_tasks(r"\3") + ">0)"),
 				# ... pass the pill the number of those tasks that are not agents (which it counts
-				# already) ...
+				# already), in the props that the pill's wrapper returns it with ...
 				Pattern(re.compile(r"(function [\w$]+\(\{session:([\w$]+),onOpen:([\w$]+)\}\)\{"
-				                   r"[^}]*?\.agentMapAgents\.value[^}]*?,onOpen:\3)(?=[,}])"),
+				                   r"[^}]*?\.agentMapAgents\.value[^};]*;return [\w$]+\([\w$]+,\{[^{}]*?,onOpen:\3)(?=[,}])"),
 				        r"\1,pccTasks:" + non_agent_tasks(r"\2")),
 				# ... and while any of those tasks runs, have the pill show their number in its
 				# label after the number of working agents ("1 agent · 2 tasks", or just "2 tasks"
-				# when no agent is working), and show the running dot, with that label in its title
-				# ("2 tasks running · Click to open the agent map", which also shows the numbers
-				# when a narrow footer hides the label), unless an agent waits for permission. The
-				# pill's new parameter goes first, as nothing may follow a rest element. The pill's
-				# body is one statement that declares the label and the title (among others), then
-				# the return of a button, whose props give the names of those two: its title, and
-				# the start of its aria-label (`${label} · ${title}`).
+				# when no agent is working). Unless an agent waits for permission (whose dot and
+				# title stay), also show the running dot, with that label in the title ("2 tasks
+				# running · Click to open the agent map", which also shows the numbers when a narrow
+				# footer hides the label). The pill's new parameter goes first, as nothing may
+				# follow a rest element. The pill's body is one `let` statement that declares the
+				# label and the title (among others), then the return of a button, whose own props
+				# give the names of those two: its title, and its aria-label,
+				# `${label} · ${title}`.
 				Pattern(re.compile(r"(function [\w$]+\(\{)(count:([\w$]+),dot:([\w$]+),onOpen:[\w$]+[^{}()]*\}\)\{)"
-				                   r"(let [^;]*;)"
-				                   r'(?=return [\w$]+\("button",\{[^;]*?title:([\w$]+),[^;]*?"aria-label":`\$\{([\w$]+)\} · )'),
-				        r'\1pccTasks=0,\2if(pccTasks>0&&\4!=="waiting")\4="running";\5'
-				        r'if(pccTasks>0){\7=(\3>0?\7+" · ":"")+pccTasks+(pccTasks===1?" task":" tasks");'
-				        r'if(\4==="running")\6=\7+" running · Click to open the agent map"}'),
+				                   r'(?=let [^;]*;return [\w$]+\("button",\{(?:[^{}]|\{[^{}]*\})*?(?<![\w$"])title:([\w$]+),'
+				                   r'(?:[^{}]|\{[^{}]*\})*?"aria-label":`\$\{([\w$]+)\} · \$\{\5\}`)'
+				                   r"(?=let[^;]*?[ ,]\5=(?![=>]))(?=let[^;]*?[ ,]\6=(?![=>]))(let [^;]*;)"),
+				        r'\1pccTasks=0,\2if(pccTasks>0&&\4!=="waiting")\4="running";\7'
+				        r'if(pccTasks>0){\6=(\3>0?\6+" · ":"")+pccTasks+(pccTasks===1?" task":" tasks");'
+				        r'if(\4==="running")\5=\6+" running · Click to open the agent map"}'),
 				# The chat shows its spinner row while the session is visibly busy (busy or showing
 				# what a turn saved so far, with the extension host responding, and not held by
 				# another panel) and no permission prompt or question waits. Show it also while the
