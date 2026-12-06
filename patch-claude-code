@@ -24,6 +24,11 @@ VS Code injects the real editor font into every webview as the --vscode-editor-f
 overwrites all three from the chat.editor.* settings (defaults: "monospace" / 12px / normal, i.e.
 Consolas at 12px on Windows), and several surfaces hardcode their own sizes besides.
 
+Since 2.1.337, the extension has two looks, picked by its claudeCode.newLook setting (default: off,
+the old look); the webview tells them apart by a function (isNewLook() in the comments here) that
+tests document.body.dataset.look. This script is made for the old look; where the new look's code
+sits in the way of a pattern, the pattern steps around it.
+
 The comment on each pattern tells what that pattern changes, and why. These are the files that this
 script changes, with the main things that change in each:
 
@@ -588,9 +593,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# behind the footer's context pie (which appears only past 50% used), as of the last
 			# main-thread response; 0, so hidden, in new and just-compacted sessions. Like the
 			# clock's text, it is marked fixed-width and re-created only when its length changes, so
-			# the footer re-fits its items only then.
-			Pattern(re.compile(r"(([\w$]+)\([\w$]+,\{usedTokens:([\w$]+)\.usageData\.value\.totalTokens,[^}]*?"
-			                   r"buttonClassName:([\w$]+)\.usageButtonV2\}\),\2\([\w$]+,\{session:\3\}\))"),
+			# the footer re-fits its items only then. The pie's props may hold a spread of an object
+			# literal, and the clock may be shown only in the old look (`isNewLook()?null:clock`).
+			Pattern(re.compile(r"(([\w$]+)\([\w$]+,\{usedTokens:([\w$]+)\.usageData\.value\.totalTokens,"
+			                   r"(?:[^{}]|\{[^{}]*\})*?buttonClassName:([\w$]+)\.usageButtonV2\}\),"
+			                   r"(?:[\w$]+\(\)\?null:)?\2\([\w$]+,\{session:\3\}\))"),
 			        r'\1,((pccTokens,pccText=`${Math.round(pccTokens/1e3)}k`)=>pccTokens>0&&\2("span",{'
 			        r'className:`${\4.footerButton} ${\4.footerButtonPrimary} ${\4.footerButtonStatic}`,'
 			        r'title:`${pccTokens.toLocaleString()} tokens in context`,'
@@ -616,12 +623,13 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# component, which clips its content and fades out the bottom of what's left. Have it
 			# say how many lines it hides, under the cell (see count_hidden_lines and the pccCounted
 			# CSS), and mark its cell as one that does, so that the CSS can drop the fade from such
-			# cells only. The component is found by its props. It already runs an effect (which
+			# cells only. The component is found by its props (its first two and its last; any
+			# others between, such as opensMore, are skipped). It already runs an effect (which
 			# makes the cell clickable when it clips anything), found by its reading the ref that
 			# the cell is put in; the counting effect goes before it, with the same effect hook, and
 			# runs again whenever the component gets new children. One regex adds both the effect
 			# and the mark, so that a cell is never marked without being counted.
-			Pattern(re.compile(r"(function [\w$]+\(\{onOpen:[\w$]+,alwaysOpens:[\w$]+,children:([\w$]+)\}\)\{"
+			Pattern(re.compile(r"(function [\w$]+\(\{onOpen:[\w$]+,alwaysOpens:[\w$]+,(?:[\w$]+:[\w$]+,)*children:([\w$]+)\}\)\{"
 			                   r"let ([\w$]+)=[\w$]+\(null\),[^;]*;return )([\w$]+)"
 			                   r"(\(\(\)=>\{let [\w$]+=\3\.current;.*?\{ref:\3,className:[\w$]+\.toolBodyRowContent)(?=,)"),
 			        r"\1\4(" + count_hidden_lines(r"\3.current") + r",[\2]),\4\5" + '+" pccCounted"'),
@@ -679,11 +687,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# openURL.
 			Pattern(re.compile(r"(?<=fileOpener=\{)(?=open:\(([\w$]+),([\w$]+)\)=>\{let ([\w$]+)=this\.comms\.connection\.value;)"),
 			        "openURL:(url)=>{this.comms.connection.value?.openURL(url)},"),
-			# Right-clicking a markdown link opens a menu whose one item, "Copy Link", copies the
-			# link's address; have it copy a commit link's ID instead (the function that it calls
-			# when clicked comes right before the menu's markup).
+			# Right-clicking a markdown link opens a menu whose first item, "Copy Link" ("Copy link"
+			# in the new look), copies the link's address; have it copy a commit link's ID instead
+			# (the function that it calls when clicked comes right before the menu's markup).
 			Pattern(re.compile(r'(function [\w$]+\(\)\{navigator\.clipboard\.writeText\()([\w$]+)'
-			                   r'(?=\),[\w$]+\(\)\}return [\w$]+\("div",\{ref:[\w$]+,className:[\w$]+\.contextMenu,[^;]*children:"Copy Link")'),
+			                   r'(?=\),[\w$]+\(\)\}return [\w$]+\("div",\{ref:[\w$]+,className:[\w$]+\.contextMenu,[^;]*"Copy [Ll]ink")'),
 			        r"\1\2.startsWith(" + scheme + r")?\2.slice(" + str(len(COMMIT_SCHEME)) + r"):\2"),
 			# Make the text of an AskUserQuestion prompt's options selectable (see index.css), with
 			# clicks that end a drag that selects some of an option's text not picking the option
@@ -699,9 +707,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r"\1...(" + SELECTABLE_CLICK + r")(\2),"
 			        r"onMouseEnter:\3&&((event)=>event.buttons===0&&\3(event))"),
 			# The same for the prompt's question tabs (buttons), whose clicks switch to their
-			# questions (and unfold a folded prompt). Found by their `navTab` CSS-module class
-			# (after which the bundle may leave empty spreads, `...{}`).
-			Pattern(re.compile(r'(\{className:`\$\{[\w$]+\.navTab\} [^`]*`,(?:\.\.\.\{\},)*)onClick:(\(\)=>\{[^{}]*\})(?=,children:)'),
+			# questions (and unfold a folded prompt). Found by their `navTab` CSS-module class,
+			# which comes first in their props; the click handler is the first one after it in the
+			# same statement.
+			Pattern(re.compile(r'(\{className:`\$\{[\w$]+\.navTab\} [^`]*`,[^;]*?)onClick:(\(\)=>\{[^{}]*\})(?=,children:)'),
 			        r"\1...(" + SELECTABLE_CLICK + r")(\2)"),
 			# Upstream, a press on the prompt's question (which index.css gives user-select:text)
 			# focuses the nearest focusable element around it, the permission prompt's container,
@@ -713,10 +722,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# preview already is, so that such a press focuses that box, which the container's focus
 			# handler leaves alone. Like the preview, the box gets no outline when focused: the
 			# container's border already shows that the focus is inside the prompt. The pattern
-			# matches only while the box's props are just its ref, its class and its children (and
-			# empty spreads), so that an update that gives the box a tabIndex or a style of its own
-			# (which would override these) gets a warning.
-			Pattern(re.compile(r'(?<=\{)(?=(?:(?:ref:[\w$]+|\.\.\.\{\}),)*className:`\$\{[\w$]+\.questionsContainer\} [^`]*`,(?:\.\.\.\{\},)*children:)'),
+			# matches only while the box's props are just its ref, its role, its class and its
+			# children (and empty spreads), so that an update that gives the box a tabIndex or a
+			# style of its own (which would override these) gets a warning.
+			Pattern(re.compile(r'(?<=\{)(?=(?:(?:ref:[\w$]+|role:[^,{}]+|\.\.\.\{\}),)*'
+			                   r'className:`\$\{[\w$]+\.questionsContainer\} [^`]*`,(?:\.\.\.\{\},)*children:)'),
 			        'tabIndex:-1,style:{outline:"none"},'),
 			# The background-task indicators, all or none (each pattern after the first uses the
 			# pccTasks field that the first adds).
@@ -756,53 +766,56 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# the Agent map, only while that map has agents. Show it also while any of those
 				# tasks that are not agents runs (the pill counts working agents already). Between
 				# the agents and the flag that says whether to show the pill, the bundle may declare
-				# variables as `X=void 0` (which is what it keeps of a feature that is switched off).
-				# The footer re-fits its items by itself when the pill appears or goes, and when the
-				# text in it changes ...
-				Pattern(re.compile(r"(([\w$]+)=([\w$]+)\.agentMapAgents\.value,(?:[\w$]+=void 0,)*[\w$]+=[\w$]+!==void 0&&)"
-				                   r"\2\.size>0"),
+				# other variables (such as the new look's own words for running tasks), and the flag
+				# may test those first (`words?!0:agents.size>0`). The footer re-fits its items by
+				# itself when the pill appears or goes, and when the text in it changes ...
+				Pattern(re.compile(r"(([\w$]+)=([\w$]+)\.agentMapAgents\.value,[^;]*?[\w$]+=[\w$]+!==void 0&&[^;]*?)"
+				                   r"(?<![\w$])\2\.size>0"),
 				        r"\1(\2.size>0||" + non_agent_tasks(r"\3") + ">0)"),
 				# ... pass the pill the number of those tasks that are not agents (which it counts
 				# already) ...
 				Pattern(re.compile(r"(function [\w$]+\(\{session:([\w$]+),onOpen:([\w$]+)\}\)\{"
-				                   r"[^}]*?\.agentMapAgents\.value[^}]*?,onOpen:\3)(?=(?:,\.\.\.\{\})*\}\))"),
+				                   r"[^}]*?\.agentMapAgents\.value[^}]*?,onOpen:\3)(?=[,}])"),
 				        r"\1,pccTasks:" + non_agent_tasks(r"\2")),
 				# ... and while any of those tasks runs, have the pill show their number in its
 				# label after the number of working agents ("1 agent · 2 tasks", or just "2 tasks"
 				# when no agent is working), and show the running dot, with that label in its title
 				# ("2 tasks running · Click to open the agent map", which also shows the numbers
 				# when a narrow footer hides the label), unless an agent waits for permission. The
-				# pill's new parameter goes first, as nothing may follow a rest element. The
-				# statement that declares the label and the title may also declare `X=void 0`
-				# variables.
+				# pill's new parameter goes first, as nothing may follow a rest element. The pill's
+				# body is one statement that declares the label and the title (among others), then
+				# the return of a button, whose props give the names of those two: its title, and
+				# the start of its aria-label (`${label} · ${title}`).
 				Pattern(re.compile(r"(function [\w$]+\(\{)(count:([\w$]+),dot:([\w$]+),onOpen:[\w$]+[^{}()]*\}\)\{)"
-				                   r"(let ([\w$]+)=[\w$]+\(\3\),([\w$]+)=[\w$]+\(\4\)(?:,[\w$]+=void 0)*;)"),
+				                   r"(let [^;]*;)"
+				                   r'(?=return [\w$]+\("button",\{[^;]*?title:([\w$]+),[^;]*?"aria-label":`\$\{([\w$]+)\} · )'),
 				        r'\1pccTasks=0,\2if(pccTasks>0&&\4!=="waiting")\4="running";\5'
-				        r'if(pccTasks>0){\6=(\3>0?\6+" · ":"")+pccTasks+(pccTasks===1?" task":" tasks");'
-				        r'if(\4==="running")\7=\6+" running · Click to open the agent map"}'),
-				# The chat shows its spinner row while the session is visibly busy (busy, with the
-				# extension host responding, and not held by another panel) and no permission prompt
-				# or question waits. Show it also while the session is not busy but any of those
-				# tasks runs (with the host responding, and not held by another panel: visiblyBusy's
-				# other two conditions, copied), with TASKS_LABEL's label in place of the random
-				# verbs: given a label, the row's usual spinner shows it instead of them (the engine
-				# surface's spinner, which takes no label, is not used then). A click on the row
-				# opens the Agent map, where the tasks are listed, by the function that the footer's
-				# Agents pill calls when clicked, with the same argument (the source of the click,
-				# for the event that the function logs), as the row stands in for the pill. That
-				# call is in the props that the same function gives the footer, about 2 KB after the
-				# row. Found by the flag that says when to show the row.
-				Pattern(re.compile(r"let ([\w$]+)=(([\w$]+)\.visiblyBusy\.value)"
-				                   r"(&&!\3\.permissionRequests\.value\.length&&!\3\.userDialogRequests\.value\.length,"
+				        r'if(pccTasks>0){\7=(\3>0?\7+" · ":"")+pccTasks+(pccTasks===1?" task":" tasks");'
+				        r'if(\4==="running")\6=\7+" running · Click to open the agent map"}'),
+				# The chat shows its spinner row while the session is visibly busy (busy or showing
+				# what a turn saved so far, with the extension host responding, and not held by
+				# another panel) and no permission prompt or question waits. Show it also while the
+				# session is not visibly busy but any of those tasks runs, with the host responding
+				# and the session not held by another panel (visiblyBusy's other two conditions,
+				# copied), with TASKS_LABEL's label in place of the random verbs: given a label, the
+				# row's usual spinner shows it instead of them (the engine surface's spinner, which
+				# takes no label, is not used then). A click on the row opens the Agent map, where
+				# the tasks are listed, by the function that the footer's Agents pill calls when
+				# clicked (which logs the click as one on the pill), as the row stands in for the
+				# pill. That function is the onOpenAgentMap in the props that the same component
+				# gives the footer, about 3 KB after the row. Found by the flag that says when to
+				# show the row, which may follow other declarations in its statement.
+				Pattern(re.compile(r"(let |,)([\w$]+)=(([\w$]+)\.visiblyBusy\.value)"
+				                   r"(&&[^,;]*?\.permissionRequests\.value\.length[^,;]*?&&!\4\.userDialogRequests\.value\.length,"
 				                   r'[\w$]+=[\w$]+\("div",\{className:[\w$]+\.spinnerRow,children:\[?([\w$]+)\("div",\{)'
-				                   r"(className:[\w$]+\.spinner,children:\1&&\(\3\.engineSurface)"
-				                   r"(\?[^;]*?:\5\([\w$]+,\{)(?=permissionMode:)"
-				                   r'(?=.{0,10000}?onOpenAgentMap:\(\)=>([\w$]+)\("footer_pill"\))'),
-				        r"let pccLabel=!\3.busy.value&&!\3.context.hostUnresponsive.value&&!\3.heldElsewhere.value"
-				        r"&&(" + TASKS_LABEL + r")(\3.pccTasks.value),\1=(\2||pccLabel)\4"
+				                   r"((?:className:[\w$]+\.spinner,)?children:\2&&\(\4\.engineSurface)"
+				                   r"(\?[^;]*?:\6\([\w$]+,\{)(?=permissionMode:)"
+				                   r"(?=.{0,10000}?onOpenAgentMap:([\w$]+)[,}])"),
+				        r"\1pccLabel=!\3&&!\4.context.hostUnresponsive.value&&!\4.heldElsewhere.value"
+				        r"&&(" + TASKS_LABEL + r")(\4.pccTasks.value),\2=(\3||pccLabel)\5"
 				        r'...(pccLabel&&{"data-pcc-tasks":"",title:pccLabel+" · Click to open the agent map",'
-				        r'onClick:()=>\8("footer_pill")}),'
-				        r"\6&&!pccLabel\7label:pccLabel||void 0,"),
+				        r"onClick:()=>\9()}),"
+				        r"\7&&!pccLabel\8label:pccLabel||void 0,"),
 			],
 			# The sign-in to Claude Code doesn't open a browser (see extension.js), so have the
 			# "Continue in browser" screen's fallback label for the URL just say to open it. A
