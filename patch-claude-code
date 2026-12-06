@@ -4,8 +4,9 @@
 - Every monospace surface in the chat also follows editor.fontSize, except most inline code in
   markdown and the monospace text after the tool name in tool call headers (and monospace text
   elsewhere with the same CSS class as that header text).
-- Text that uses the chat font is set in Inter Display (where that is installed).
-- The text of assistant replies (and the inline code in all of the chat's markdown) is restyled
+- Text that uses the chat font is set in Inter Display (where that is installed on the machine that
+  draws the VS Code window; with Remote SSH, the client).
+- The text of assistant replies (and most inline code in the chat's markdown) is restyled
   for easier reading.
 - The chat's markdown tables look less cramped.
 - The user's prompts in the chat stand out, are shown in full, and scroll with the rest of the
@@ -25,9 +26,11 @@
 - A chat's editor tab shows a spinning logo while the chat's session runs (including while the
   session's background tasks run).
 - The input footer counts the running background tasks that are not agents.
-- While background tasks run after a turn, the chat keeps a spinner and shows the tasks' names.
-- The extension doesn't open a browser when the user signs in to Claude Code (except when the
-  user signs in through a gateway).
+- After a turn, while background tasks still run, the chat keeps a spinner, labeled with how many
+  tasks run and the descriptions of those that have one.
+- The extension doesn't open a browser when the user signs in to Claude Code; the user opens the
+  URL that the sign-in screen shows (a sign-in through a gateway still opens the URL that its
+  gateway gives, if any).
 - A tab opened by the Sessions list is an ordinary chat tab.
 - The extension's native binary can run on NixOS.
 
