@@ -8,7 +8,7 @@
 
 ## Copy as markdown
 
-- `copy-as-markdown.js` goes right after the markdown component's CSS-module map and is called with `".root_HASH"`. It converts the selected live DOM to markdown, replacing only the text/plain of copies made by the webview's own copy listener (`handleCopy` in the deminified history).
+- `copy-as-markdown.js` goes right after the top-level statement that defines the markdown component's CSS-module map (since 2.1.339, the map's lazy initializer) and is called with `".root_HASH"`. It converts the selected live DOM to markdown, replacing only the text/plain of copies made by the webview's own copy listener (`handleCopy` in the deminified history).
 - Upstream adds that listener only once KaTeX loads, and its range helper returns null when the selection holds no `.katex`; the patcher drops that early return and adds the listener at startup (a hoisted top-level function). The listener makes text/html with the selection's list, table and pre ancestors, without hidden or `user-select:none` text and buttons.
 - Fixture facts: `.root_HASH p{white-space:pre-wrap}`; each formula sits in an inline `span[data-redrawn]`; KaTeX output is htmlAndMathml, with the TeX in `annotation[encoding="application/x-tex"]`.
 - The "Copy response" hover button and `/copy [N]` already copy a whole reply's raw markdown.
