@@ -788,18 +788,21 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# process restarts, for one).
 				Pattern(re.compile(r"(?<=clearBackgroundTasks\(\)\{)"),
 				        "if(this.pccTasks.value.length>0)this.pccTasks.value=[];"),
-				# Report a session as running (which gives its tab RUNNING_ICON, see extension.js,
-				# unless a permission prompt or a question waits) also while any of those tasks
-				# runs, not only while it is busy or an agent or a workflow runs. Whether a chat
-				# that was hidden when its turn ended gets marked as done still depends only on the
-				# turn and on agents and workflows, so a task that never ends (a dev server, say)
-				# cannot keep the mark away; the tab shows the mark once the session is not running.
-				# The state comes from a function of (the session, whether it is busy), found by its
-				# two tests that follow each other: whether anything waits for the user, then
-				# whether the session runs.
-				Pattern(re.compile(r'(\)return"waiting_input";if\([\w$]+\|\|([\w$]+)\.backgroundTaskIds\.value\.size>0)'
-				                   r'(?=\)return"running";)'),
-				        r"\1||\2.pccTasks.value.length>0"),
+				# Report a session as running (which gives its tab RUNNING_ICON, see extension.js)
+				# also while any of those tasks runs, not only while it is busy or an agent or a
+				# workflow runs. The state comes from a function of (the session, whether it is
+				# busy), whose last statement decides between "waiting_input" (a message from
+				# another session waits for the user's review) and "idle"; only that "idle" becomes
+				# "running", so whatever waits for the user still comes first. In the old look,
+				# whether a chat that was hidden when its turn ended gets marked as done still
+				# depends only on the turn and on agents and workflows, so a task that never ends (a
+				# dev server, say) cannot keep the mark away; the tab shows the mark once the
+				# session is not running. (The new look also marks a session that is not the panel's
+				# active one as unread when this state becomes "idle", so there, such a task delays
+				# that mark.)
+				Pattern(re.compile(r'(\.backgroundTaskIds\.value\.size>0\)return"running";'
+				                   r'return ([\w$]+)\.heldPeerMessages\.value\.length>0\?"waiting_input":)"idle"'),
+				        r'\1\2.pccTasks.value.length>0?"running":"idle"'),
 				# The input footer shows its Agents pill (just before the model pill), which opens
 				# the Agent map, only while that map has agents (to which the footer adds the agents
 				# of running workflows) or, in the old look, once a workflow has run. Show it also
