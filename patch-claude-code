@@ -475,7 +475,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(\.root_([\w-]+) code\{[^}]*var\(--app-inline-code-foreground\)[^}]*\})"),
 			        r"\1"
 			        + REPLY_TEXT + "{line-height:1.6}"
-			        + REPLY_TEXT + " :not([data-drawing])>pre{line-height:1.5}"
+			        + REPLY_TEXT + " pre:not([data-drawing] *){line-height:1.5}"
 			        + REPLY_TEXT + ">p+p{margin-top:1em}"
 			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6){font-weight:600}"
 			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6) strong{font-weight:inherit}"
