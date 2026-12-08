@@ -15,6 +15,7 @@
 - The input box can grow wide enough (where the panel has the room) for its entire footer to fit
   on one row.
 - The input footer shows how many tokens are in context.
+- The thinking-token count shows every digit.
 - The model picker offers a fixed lineup of models.
 - The command in a Bash (or PowerShell) tool call wraps instead of being cut off at the edge.
 - A tool call's clipped plain-text input or output shows how many lines are hidden instead of
@@ -72,12 +73,12 @@ script changes, with the main things that change in each:
   webview/monaco.css - the editor font for code in Monaco's hovers and in its select boxes'
                        dropdowns
   webview/index.js   - the font family of the Monaco diff editors; the model picker's rows; the
-                       tokens-in-context count; the user's prompts in the chat (not pinned, and
-                       shown in full); counts of hidden lines in tool calls; copying as markdown
-                       (with copy-as-markdown.js, from this script's directory); commit links (with
-                       commit-links.js); selectable text in AskUserQuestion prompts; the
-                       background-task indicators (in the tab icon, the Agents pill and the spinner
-                       row); the label of the sign-in URL
+                       tokens-in-context count; the thinking-token count; the user's prompts in
+                       the chat (not pinned, and shown in full); counts of hidden lines in tool
+                       calls; copying as markdown (with copy-as-markdown.js, from this script's
+                       directory); commit links (with commit-links.js); selectable text in
+                       AskUserQuestion prompts; the background-task indicators (in the tab icon, the
+                       Agents pill and the spinner row); the label of the sign-in URL
   resources/native-binary/claude
                      - on NixOS only: its ELF interpreter, which becomes the system's dynamic loader
                        (taken from /run/current-system/sw/bin/sh), since the FHS loader that the
@@ -635,6 +636,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r'title:`${pccTokens.toLocaleString()} tokens in context`,'
 			        r'children:\2("span",{"data-footer-fixed-width":"",children:pccText},pccText.length)}))'
 			        r'(\3.usageData.value.totalTokens)'),
+			# The thinking-token count (in a thinking row, and in the new look's spinner word) was
+			# rounded to tenths of thousands from 1,000 on ("1.4k tokens"); show every digit
+			# ("1,423 tokens").
+			Pattern(re.compile(r"\$\{([\w$]+)<1000\?String\(\1\):`\$\{\(\1/1000\)\.toFixed\(1\)\}k`\} tokens`"),
+			        r"${\1.toLocaleString()} tokens`"),
 			# Let each prompt scroll away with its turn: drop the sticky-header class from its row
 			# (which also lifts the row's 40vh height cap, and stops scrolling-into-view from
 			# leaving room for the row) ...
