@@ -340,6 +340,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 	copy_as_markdown = COPY_AS_MARKDOWN.read_text(encoding="utf-8")
 	commit_links     = COMMIT_LINKS.read_text(encoding="utf-8")
 	scheme           = js_literal(COMMIT_SCHEME)
+	# A selector (in an re.subn replacement string, with the tool rows' CSS-module hash as group 2)
+	# for a clipped cell of a tool row that says how many lines it hides.
+	counted_cell     = (r".toolBodyRowContent_\2.pccCounted:not(.toolBodyRowContent_disableClipping_\2)"
+	                    ":has(>pre:only-child,>:only-child>pre:only-child)")
 	return {
 		"webview/index.css": [
 			# Every rule that uses the chat font (the page's, which the rest of the text inherits,
@@ -537,12 +541,14 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# is a single <pre>, in the editor font size at the chat's line height of 1.5) shows
 			# exactly 3 lines of its text, without the fade over a partly cut-off third line. Its
 			# bottom padding becomes a margin, as the top of a fourth line would show in it. Other
-			# cells keep the fade. The count goes under the cell: as a grid item in the second
+			# cells keep the fade. A cell that the webview marks as a drawing (since 2.1.339; see
+			# the text of assistant replies) has lines 1px shorter than its own line height, so its
+			# 3 lines take less room. The count goes under the cell: as a grid item in the second
 			# column, when the cell's parent is a tool row.
 			Pattern(re.compile(r"(\.toolBodyRowContent_([\w-]+):not\(\.toolBodyRowContent_disableClipping_\2\)\{[^}]*\})"),
-			        r"\1.toolBodyRowContent_\2.pccCounted:not(.toolBodyRowContent_disableClipping_\2)"
-			        + ":has(>pre:only-child,>:only-child>pre:only-child)"
+			        r"\1" + counted_cell
 			        + "{mask-image:none;max-height:calc(4.5*" + EDITOR_SIZE + ");padding-bottom:0;margin-bottom:4px}"
+			        + counted_cell + "[data-drawing]{max-height:calc(3lh - 3px)}"
 			        + "[data-pcc-more]::after"
 			        + "{content:attr(data-pcc-more);display:block;grid-column:2;padding:0 4px 4px;color:var(--app-secondary-foreground)}"),
 			# Pulse the dot of the input footer's Agents pill whenever the pill shows the running
