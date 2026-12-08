@@ -39,12 +39,14 @@ VS Code injects the real editor font into every webview as the --vscode-editor-f
 overwrites all three from the chat.editor.* settings (defaults: "monospace" / 12px / normal, i.e.
 Consolas at 12px on Windows), and several surfaces hardcode their own sizes besides.
 
-Since 2.1.333, the extension has two looks, picked by its claudeCode.newLook setting (in 2.1.337,
-default: off, the old look); the webview tells them apart by a function (isNewLook() in the comments
-here) that tests document.body.dataset.look. This script is made for the old look; where the new
-look's code sits in the way of a pattern, the pattern steps around it. The new look loads
-webview/newLook.css instead of webview/index.css, so none of the CSS changes reach it, and some JS
-changes misbehave in it (for one, its Agents pill counts background tasks itself, and then twice).
+Since 2.1.333, the extension has two looks, picked by its claudeCode.newLook setting (default: off,
+the old look; since 2.1.339, the extension can switch the setting on when it first starts in a
+desktop VS Code where the setting isn't set and the extension hasn't stored any data yet); the
+webview tells them apart by a function (isNewLook() in the comments here) that tests
+document.body.dataset.look. This script is made for the old look; where the new look's code sits in
+the way of a pattern, the pattern steps around it. The new look loads webview/newLook.css instead of
+webview/index.css, so none of the CSS changes reach it, and some JS changes misbehave in it (for
+one, its Agents pill counts background tasks itself, and then twice).
 
 The comment on each pattern tells what that pattern changes, and why. These are the files that this
 script changes, with the main things that change in each:
@@ -809,9 +811,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# while any of those tasks that are not agents runs (the pill counts working agents
 				# already). Between the agents and the flag that says whether to show the pill, the
 				# bundle may declare other variables (each without commas or braces, such as the new
-				# look's own words for running tasks), and the flag may test such variables first
-				# (`hasRunWorkflow||(words?!0:agents.size>0)`). The footer re-fits its items by
-				# itself when the pill appears or goes, and when the text in it changes ...
+				# look's own words for running tasks), and the flag tests two of them first
+				# (`hasRunWorkflow||(words?!0:agents.size>0)`; the pattern needs exactly this
+				# shape). The footer re-fits its items by itself when the pill appears or goes, and
+				# when the text in it changes ...
 				Pattern(re.compile(r"(([\w$]+)=[\w$]+\(([\w$]+)\.agentMapAgents\.value,[\w$]+\),(?:[\w$]+=[^,;{}]*,)*"
 				                   r"[\w$]+=[\w$]+!==void 0&&\([\w$]+\|\|\([\w$]+\?!0:)\2\.size>0(?=\)\))"),
 				        r"\1(\2.size>0||" + non_agent_tasks(r"\3") + ">0)"),
