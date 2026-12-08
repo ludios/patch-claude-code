@@ -82,16 +82,19 @@ script changes, with the main things that change in each:
                        binary expects (e.g. /lib64/ld-linux-x86-64.so.2) does not exist there
 
 There is no load-time integrity check on these files (VS Code verifies extension signatures only at
-install time), so changing them where they are installed is sufficient. The pristine originals are
-kept as .orig-font backups and re-read as the input on every run, so re-running (even with newly
-added patterns) is idempotent. Every file is written whole to a .patching file and then renamed into
-place, so an interrupted run leaves no half-written file (in particular, no truncated backup). A
-patched JS file is written only if node (which must be on the PATH) does not find a syntax error in
-it; otherwise, the file stays as it was before the run. Re-run after every extension update, then
-reload the VS Code window; run with --undo to restore the originals and delete the created files.
-The native binary gets no backup (it is ~300 MB) and --undo leaves its interpreter alone, since the
-binary cannot run on NixOS without it. Pass --no-mythos to leave Mythos out of the model lineup, for
-accounts without access to it.
+install time), so changing them where they are installed is sufficient. Since 2.1.339, VS Code loads
+extension.js through the extension's start.js, which can run it from code that V8 compiled at an
+earlier start (kept in an extension.*.compiled file beside it); start.js uses that code only if the
+checksum in that file fits the current extension.js, and otherwise compiles extension.js again, so a
+changed extension.js needs nothing more. The pristine originals are kept as .orig-font backups and
+re-read as the input on every run, so re-running (even with newly added patterns) is idempotent.
+Every file is written whole to a .patching file and then renamed into place, so an interrupted run
+leaves no half-written file (in particular, no truncated backup). A patched JS file is written only
+if node (which must be on the PATH) does not find a syntax error in it; otherwise, the file stays as
+it was before the run. Re-run after every extension update, then reload the VS Code window; run with
+--undo to restore the originals and delete the created files. The native binary gets no backup (it
+is ~300 MB) and --undo leaves its interpreter alone, since the binary cannot run on NixOS without
+it. Pass --no-mythos to leave Mythos out of the model lineup, for accounts without access to it.
 
 Usage: patch-claude-code [--undo] [--no-mythos]
 """
