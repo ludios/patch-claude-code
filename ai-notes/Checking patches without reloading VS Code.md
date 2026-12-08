@@ -3,6 +3,7 @@
 ## Dry runs
 
 - Load the patcher with `importlib.machinery.SourceFileLoader` and call `apply_patterns` on each `*.orig-font` file, without writing anything.
+- Take the pristine text from the `.orig-font` file whenever it exists, never from the live file: the user can run `~/bin/fix-vscode-server` in the middle of a session, and it runs the patcher from this working tree, uncommitted edits included. On 2026-12-08, the live 2.1.339 directory got patched that way during a session that was still comparing against its "pristine" files.
 
 ## CSS, in headless Chrome
 
@@ -15,6 +16,7 @@
 
 ## JS
 
+- extension.js (since 2.1.339, through `start.js`): copy `start.js` and the patched `extension.js` to a scratch directory and `require` start.js with VS Code's node (`~/.vscode-server/cli/servers/*/server/node`), after replacing `Module._load` so that `vscode` is a stub: a Proxy of a function whose `get`, `apply` and `construct` traps return further stubs, and whose `getPrototypeOf` trap returns a Proxy that answers every property (the bundle copies a module's own properties into an object that inherits from the module's prototype). The module then loads and exports `activate` and `deactivate`.
 - Whole webview: load the patched `index.js` as a module plus the real `index.css` in headless Chrome with `--allow-file-access-from-files --virtual-time-budget=5000`, stub `window.acquireVsCodeApi`, and run tests after `load` plus a setTimeout.
 - Drags and clicks: drive Chrome over CDP with node's built-in WebSocket (`PUT /json/new`, `Input.dispatchMouseEvent`). A mock DOM without upstream's JS misses upstream's focus handling (which once hid a drag bug).
 - One React component: extract the minified function from `index.js`, stub its hook aliases (useState, useMemo, ...) and jsx helpers, call it, and walk the returned element tree. Check first that the harness reproduces the unpatched behavior.

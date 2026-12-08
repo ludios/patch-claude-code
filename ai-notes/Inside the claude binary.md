@@ -12,9 +12,10 @@ The CLI is `resources/native-binary/claude` in the extension directory (Bun-comp
 - The documented env vars: https://code.claude.com/docs/en/env-vars.md (raw markdown; `curl` it, as WebFetch truncates it).
 - The prompt's `# userEmail` block comes from the OAuth profile's emailAddress, which is re-fetched (editing `~/.claude.json` doesn't stick); no setting disables it.
 
-## Patching its JS
+## Patching its JS (up to 2.1.337; impossible this way in 2.1.339)
 
-- The JS runs from JSC bytecode (main modules start with `// @bun @bytecode`), so editing the embedded source alone does nothing (verified on 2.1.310).
+- In 2.1.339 (295 MB, down from 428 MB), the Bun module table has 155 entries, but its JS entries (`/$bunfs/root/cli` and four small scripts) have empty contents and no bytecode; the rest are zstd-compressed assets and two `.node` addons (3.7 MB together). The `// @bun @bytecode` marker is gone from the binary. The first 204 MB of `.bun` hold the program in a compiled form that isn't text (not identified; `tengu_` flag names still appear as strings). `.text` is 46 MB (was 118 MB), `.rodata` 1.9 MB, and there is a new 2.8 MB `.bun_builtins` section. So the source that the two bullets below rely on doesn't exist there. The `strings`-based recipes above weren't re-checked on 2.1.339.
+- Up to 2.1.337, the JS runs from JSC bytecode (main modules start with `// @bun @bytecode`), so editing the embedded source alone does nothing (verified on 2.1.310).
 - Bun's module table is 52-byte records (StringPointers for name, contents, sourcemap, bytecode, module_info and origin path, plus 4 bytes) just before the `\n---- Bun! ----\n` trailer, with offsets relative to the `.bun` ELF section + 8. Zeroing a module's bytecode pointer makes Bun compile that module from its (patchable) source, at about 140 ms of extra startup for the 5 MB main chunk.
 
 ## Shrinking or tuning it (2026-11-21, 2.1.329): no win
