@@ -644,21 +644,23 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r"${\1.toLocaleString()} tokens`"),
 			# Once an API message ends, its first thinking row shows the API's count of the
 			# message's thinking tokens (usage.output_tokens_details.thinking_tokens); while the
-			# thought streams, the row shows the CLI's live estimate. The estimate's last value,
-			# sent when the block's signature arrives, comes from the signature's length, and is
-			# several times the API's count for short thoughts. The API's count covers all of the
-			# message's thinking blocks, so a message with several shows it only on the first.
+			# thought streams, the row shows the CLI's live estimate. When the block's signature
+			# arrives, the CLI can raise the estimate to a value that comes from the signature's
+			# length, which can be several times the API's count for a short thought. The API's
+			# count covers all of the message's thinking blocks, so a message with several shows it
+			# only on the first (in practice a hidden thought, followed by narration).
 			[
-				# Each block holds its count in a signal, which the block that replaces it shares:
-				# the CLI's finished block replaces the streamed one, and adopts its timing.
-				Pattern(re.compile(r"(toolResultSignal=([\w$]+)\(\);)"),
-				        r"\1pccThinkingTokens=\2();"),
+				# Each thinking block holds its count in a signal, which the block that replaces
+				# it shares: the CLI's finished block replaces the streamed one, and adopts its
+				# timing.
+				Pattern(re.compile(r"(toolResultSignal=([\w$]+)\(\);[^{}]*constructor\(([\w$]+),[^{]*\{)"),
+				        r'\1if(\3.type==="thinking")this.pccThinkingTokens=\2();'),
 				Pattern(re.compile(r"(adoptTimingFrom\(([\w$]+)\)\{)"),
-				        r"\1this.pccThinkingTokens=\2.pccThinkingTokens;"),
-				# In a stream, the count comes with the message's message_delta event (after the
-				# CLI's finished blocks); each assistant (the main thread's, or a subagent's) has
-				# its own stream assembler, whose blocks of the current message are the streamed
-				# ones.
+				        r"\1this.pccThinkingTokens=\2.pccThinkingTokens??this.pccThinkingTokens;"),
+				# In a stream, the count comes with the message's last message_delta event (after
+				# the CLI's finished blocks); each assistant (the main thread's, or a subagent's)
+				# has its own stream assembler, whose blocks of the current message are the
+				# streamed ones.
 				Pattern(re.compile(r'(case"message_delta":if\(!this\.currentMessage\)return;[\w$]+\(this\.currentMessage,([\w$]+)\);)'),
 				        r"\1{let pccTokens=\2.usage?.output_tokens_details?.thinking_tokens,"
 				        r'pccBlock=this.contentBlocks.find((pccB)=>pccB.content.type==="thinking");'
@@ -680,20 +682,23 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r'else if(pccRow.type==="assistant"&&pccRow.betaMessageId!==void 0'
 				        r"&&pccRow.sdkParentToolUseId===\2.sdkParentToolUseId)break}"
 				        r"if(pccTokens>0&&pccBlock)pccBlock.pccThinkingTokens.value=pccTokens}"),
-				# The thinking row gets the signal as a prop. A finished row is drawn again only
-				# when certain props change, so the row subscribes to the signal itself, and shows
-				# the count wherever it doesn't show the live estimate, in the live estimate's
-				# span class.
+				# The thinking row gets the signal as a prop. Its parents redraw a finished row
+				# only when certain props change, so the row subscribes to the signal itself (with
+				# its useState and with useLayoutEffect, which its scroll fix-up uses), and shows
+				# the count wherever it doesn't show the live estimate, in the live estimate's span
+				# class, with a tooltip that says what the count covers.
 				Pattern(re.compile(r"(durationMillis:([\w$]+)\.durationMillis,liveThinkingTokenEstimate:[\w$]+)(?=\})"),
 				        r"\1,pccThinkingTokens:\2.pccThinkingTokens"),
 				Pattern(re.compile(r"(isCurrentlyThinking:[\w$]+,durationMillis:[\w$]+,liveThinkingTokenEstimate:[\w$]+)\}\)\{"
-				                   r"(let\[[\w$]+,[\w$]+\]=([\w$]+)\(!1\),[^;]*;([\w$]+)\(\(\)=>\{(?:(?!function )[\s\S])*?)"
-				                   r"([\w$]+&&([\w$]+)\?([\w$]+)\([\w$]+,\{estimate:\6\}\)):null"
+				                   r"(let\[[\w$]+,[\w$]+\]=([\w$]+)\(!1\),[^;]*,([\w$]+)=[\w$]+\(null\);"
+				                   r"([\w$]+)\(\(\)=>\{let [\w$]+=\4\.current;(?:(?!function )[\s\S])*?)"
+				                   r"([\w$]+&&([\w$]+)\?([\w$]+)\([\w$]+,\{estimate:\7\}\)):null"
 				                   r'(?=;if\(![\w$]+\.thinking\|\|![\w$]+\.thinking\.trim\(\)\)return [\w$]+\("div",\{className:`\$\{([\w$]+)\.thinking\})'),
 				        r"\1,pccThinkingTokens:pccSignal}){"
 				        r"let[pccTokens,pccSetTokens]=\3(()=>pccSignal?.peek());"
-				        r"\4(()=>pccSignal?.subscribe(pccSetTokens),[pccSignal]);"
-				        r'\2\5:pccTokens>0?\7("span",{className:\8.thinkingTokenCount,'
+				        r"\5(()=>pccSignal?.subscribe(pccSetTokens),[pccSignal]);"
+				        r'\2\6:pccTokens>0?\8("span",{className:\9.thinkingTokenCount,'
+				        r'title:"The API’s count of the thinking tokens in this whole response",'
 				        r"children:` · ${pccTokens.toLocaleString()} tokens`}):null"),
 			],
 			# Let each prompt scroll away with its turn: drop the sticky-header class from its row
