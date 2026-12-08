@@ -15,7 +15,7 @@
 - The input box can grow wide enough (where the panel has the room) for its entire footer to fit
   on one row.
 - The input footer shows how many tokens are in context.
-- The thinking-token count shows every digit.
+- A thinking row's token count shows every digit, and stays after the thought ends.
 - The model picker offers a fixed lineup of models.
 - The command in a Bash (or PowerShell) tool call wraps instead of being cut off at the edge.
 - A tool call's clipped plain-text input or output shows how many lines are hidden instead of
@@ -641,6 +641,36 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# ("1,423 tokens").
 			Pattern(re.compile(r"\$\{([\w$]+)<1000\?String\(\1\):`\$\{\(\1/1000\)\.toFixed\(1\)\}k`\} tokens`"),
 			        r"${\1.toLocaleString()} tokens`"),
+			# A thinking row showed its token count only while its thought streamed: the count is
+			# the session's live estimate (the CLI's running total for the thinking block that
+			# streams, in steps of 50), which is cleared when the next block starts. Keep the last
+			# estimate on the row:
+			[
+				# A signal effect writes each estimate onto the main thread's thinking block that
+				# streams (the last block of the session's streamed rows of the current message;
+				# these are the main thread's only) ...
+				Pattern(re.compile(r"(([\w$]+)\(\(\)=>\{if\(!this\.busy\.value\)this\.thinkingTokenEstimate\.value=void 0\}\))"),
+				        r"\1,\2(()=>{let pccTokens=this.thinkingTokenEstimate.value,"
+				        r"pccBlock=this.streamedAttempt?.rows.at(-1)?.content.at(-1);"
+				        r'if(pccTokens!==void 0&&pccBlock?.isPartial&&pccBlock.content.type==="thinking")'
+				        r"pccBlock.pccThinkingTokens=pccTokens})"),
+				# ... the block that replaces the streamed one, when the CLI sends the finished
+				# block, takes the count over along with the timing ...
+				Pattern(re.compile(r"(adoptTimingFrom\(([\w$]+)\)\{)"),
+				        r"\1this.pccThinkingTokens=\2.pccThinkingTokens;"),
+				# ... the thinking row gets the count as a prop ...
+				Pattern(re.compile(r"(durationMillis:([\w$]+)\.durationMillis,liveThinkingTokenEstimate:[\w$]+)(?=\})"),
+				        r"\1,pccThinkingTokens:\2.pccThinkingTokens"),
+				Pattern(re.compile(r"(isCurrentlyThinking:[\w$]+,durationMillis:[\w$]+,liveThinkingTokenEstimate:[\w$]+)(?=\}\)\{)"),
+				        r"\1,pccThinkingTokens:pccTokens"),
+				# ... and shows it wherever it doesn't show the live estimate, in the live
+				# estimate's span. Rows of a reopened conversation (or from before a window reload)
+				# don't have a count.
+				Pattern(re.compile(r"([\w$]+&&([\w$]+)\?([\w$]+)\([\w$]+,\{estimate:\2\}\)):null"
+				                   r'(?=;if\(![\w$]+\.thinking\|\|![\w$]+\.thinking\.trim\(\)\)return [\w$]+\("div",\{className:`\$\{([\w$]+)\.thinking\})'),
+				        r'\1:pccTokens>0?\3("span",{className:\4.thinkingTokenCount,'
+				        r"children:` · ${pccTokens.toLocaleString()} tokens`}):null"),
+			],
 			# Let each prompt scroll away with its turn: drop the sticky-header class from its row
 			# (which also lifts the row's 40vh height cap, and stops scrolling-into-view from
 			# leaving room for the row) ...
