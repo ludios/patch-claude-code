@@ -439,17 +439,19 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# other elements), found by the message's test ID, which every supported version has
 			# (unlike its data-assistant-message attribute, which is newer). The component's
 			# CSS-module hash is captured from its inline-code rule. The text gets VS Code's
-			# markdown preview's default line height of 1.6 (its code blocks keep the chat's 1.5).
-			# Adjacent paragraphs directly in one root (so not those in a list item or a quote) are
-			# 1em apart instead of .2em: as far apart as the browser's default margins put a
-			# top-level list from the paragraphs around it. Headings in the text get a font-weight
-			# of 600 (as in the stylesheet of VS Code's markdown preview) instead of the browser's
-			# 700, which TEXT_FONT draws in its SemiBold face; a font with no face between Regular
-			# and Bold draws 600 in its Bold face. Bold text in a heading (such as all of
-			# `## **Title**`) gets the heading's weight, not the 900 of the browser's `bolder`. In
-			# dark, non-high-contrast themes, the text is #bbb (a little dimmer than the #ccc text
-			# of VS Code's Dark Modern), unless the reply failed (and so is in the theme's error
-			# color).
+			# markdown preview's default line height of 1.6. Its code blocks keep the chat's 1.5,
+			# except those that the webview marks as drawings (code with box-drawing characters,
+			# since 2.1.339), which keep the stock rule that sets their lines close enough together
+			# for those characters to join. Adjacent paragraphs directly in one root (so not those
+			# in a list item or a quote) are 1em apart instead of .2em: as far apart as the
+			# browser's default margins put a top-level list from the paragraphs around it. Headings
+			# in the text get a font-weight of 600 (as in the stylesheet of VS Code's markdown
+			# preview) instead of the browser's 700, which TEXT_FONT draws in its SemiBold face; a
+			# font with no face between Regular and Bold draws 600 in its Bold face. Bold text in a
+			# heading (such as all of `## **Title**`) gets the heading's weight, not the 900 of the
+			# browser's `bolder`. In dark, non-high-contrast themes, the text is #bbb (a little
+			# dimmer than the #ccc text of VS Code's Dark Modern), unless the reply failed (and so
+			# is in the theme's error color).
 			#
 			# Inline code (code outside a <pre> and with no class attribute; the "★ Insight" header
 			# and footer have one) under the markdown component's root class (which another, smaller
@@ -466,7 +468,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(\.root_([\w-]+) code\{[^}]*var\(--app-inline-code-foreground\)[^}]*\})"),
 			        r"\1"
 			        + REPLY_TEXT + "{line-height:1.6}"
-			        + REPLY_TEXT + " pre{line-height:1.5}"
+			        + REPLY_TEXT + " :not([data-drawing])>pre{line-height:1.5}"
 			        + REPLY_TEXT + ">p+p{margin-top:1em}"
 			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6){font-weight:600}"
 			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6) strong{font-weight:inherit}"
