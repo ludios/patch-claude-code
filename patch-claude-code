@@ -322,10 +322,10 @@ Group = list[Pattern]
 
 def widen_to_input_width(class_name: str) -> Pattern:
 	"""Return a pattern that replaces STOCK_INPUT_WIDTH with INPUT_WIDTH as the max-width of the CSS
-	rule for just the CSS-module class `class_name` (such as "inputWrapper", for the class
-	"inputWrapper_<hash>")."""
+	rule whose first selector is just the CSS-module class `class_name` (such as "inputWrapper", for
+	the class "inputWrapper_<hash>"). The rule's other selectors, if any, get the same width."""
 	assert re.fullmatch(r"\w+", class_name), class_name
-	return Pattern(re.compile(r"((?<=\})\." + class_name + r"_[\w-]+\{[^}]*?(?<![\w-])max-width:)"
+	return Pattern(re.compile(r"((?<=\})\." + class_name + r"_[\w-]+(?:,[^{}]*)?\{[^}]*?(?<![\w-])max-width:)"
 	                          + re.escape(STOCK_INPUT_WIDTH) + r"(?=[;}])"),
 	               r"\1" + INPUT_WIDTH)
 
@@ -363,7 +363,8 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# the chat font size, as the footer's texts do. The box is capped both by its absolutely
 			# positioned container and by its own wrapper inside that, so the two rules are widened
 			# together or not at all. The permission prompts, which replace the box inside the same
-			# container, get the same width.
+			# container, get the same width (and so does the voice call banner, which shares their
+			# rule).
 			[widen_to_input_width("inputContainer"), widen_to_input_width("inputWrapper")],
 			widen_to_input_width("permissionsContainer"),
 			# The "small monospace" size (branch pills, changed-file lists, git summaries) becomes
@@ -633,9 +634,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# Prompts (and slash-command echoes) are cut to 60px behind a "Show more" button by a
 			# component that collapses content taller than its maxHeight; make every maxHeight
 			# infinite. The component is found by the CSS-module map defined just before it (with
-			# only calls of module initializers, such as `A();`, between).
+			# only calls of module initializers, such as `A();`, between), and by its first two
+			# props.
 			Pattern(re.compile(r'(expandableContainer:"expandableContainer_[\w-]+"[^}]*\};(?:[\w$]+\(\);)*'
-			                   r"function [\w$]+\(\{children:[\w$]+,maxHeight:([\w$]+)=\d+\}\)\{)"),
+			                   r"function [\w$]+\(\{children:[\w$]+,maxHeight:([\w$]+)=\d+(?:,[\w$]+:[\w$]+)*\}\)\{)"),
 			        r"\1\2=1/0;"),
 			# Most tool rows' IN and OUT cells (those of Bash, among others) are drawn by one
 			# component, which clips its content and fades out the bottom of what's left. Have it
@@ -669,10 +671,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r'document.addEventListener("copy",\1);'),
 			# Make copying from the chat give markdown: put the COPY_AS_MARKDOWN function, which
 			# replaces the text/plain of the copies that that listener makes, right after the
-			# markdown component's CSS-module map (a statement at the top level of the module), and
-			# call it with a selector for that component's root class and with the scheme of the
-			# commit links.
-			Pattern(re.compile(r'(var [\w$]+=\{root:"root_([\w-]+)",[^}]*codeBlockWrapper:[^}]*\};)'),
+			# statement that defines the initializer of the markdown component's CSS-module map (a
+			# statement at the top level of the module, so the function runs when the webview
+			# starts), and call it with a selector for that component's root class and with the
+			# scheme of the commit links.
+			Pattern(re.compile(r'(var [\w$]+=[\w$]+\(\(\)=>\{[\w$]+=\{root:"root_([\w-]+)",[^}]*codeBlockWrapper:[^}]*\}\}\);)'),
 			        lambda match: match[1] + copy_as_markdown + '(".root_' + match[2] + '",' + scheme + ');'),
 			# Make each commit ID in markdown a link (see COMMIT_LINKS). The markdown component
 			# picks its remark plugins (and URL transform) by its links mode, "live" or "text"
@@ -693,12 +696,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r'(function [\w$]+\(([\w$]+)\)\{)(?=let [\w$]+=\2\.indexOf\(":"\),[\w$]+=\2\.indexOf\("\?"\),'
 			                   r'[\w$]+=\2\.indexOf\("#"\),[\w$]+=\2\.indexOf\("/"\);)'),
 			        r"\1if(\2.startsWith(" + scheme + r"))return \2;"),
-			# A click on a markdown link goes to a function of (the event, the link's address, the
-			# file opener, the platform), which opens a file link's file and leaves any other link
-			# to the webview host (which ignores an address with an unknown scheme). Have it instead
-			# stop the event and ask the extension to open a commit link's address (see
-			# extension.js) ...
-			Pattern(re.compile(r"(function [\w$]+\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)\{if\(!\3\)return;)"
+			# A click on a markdown link goes to a function whose first four parameters are the
+			# event, the link's address, the file opener and the platform, which opens a file link's
+			# file and leaves any other link to the webview host (which ignores an address with an
+			# unknown scheme). Have it instead stop the event and ask the extension to open a commit
+			# link's address (see extension.js) ...
+			Pattern(re.compile(r"(function [\w$]+\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)(?:,[\w$]+)*\)\{if\(!\3\)return;)"
 			                   r"(?=if\([\w$]+\(\3,\5\)\)\{([\w$]+)\(\2\);)"),
 			        r"\1if(\3.startsWith(" + scheme + r")){\6(\2);\4?.openURL?.(\3);return}"),
 			# ... through an openURL added to that file opener, which works like the app's own
@@ -728,9 +731,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# The same for the prompt's question tabs (buttons), whose clicks switch to their
 			# questions (and unfold a folded prompt). Found by their `navTab` CSS-module class,
 			# which comes first in their props, and by their click handler, an arrow function with
-			# a block body, right before their children in the same props object.
+			# a block body (with blocks inside it nested at most one deep), right before their
+			# children in the same props object.
 			Pattern(re.compile(r'(\{className:`\$\{[\w$]+\.navTab\} [^`]*`,(?:[^{}]|\{[^{}]*\})*?)'
-			                   r'onClick:(\(\)=>\{[^{}]*\})(?=,children:)'),
+			                   r'onClick:(\(\)=>\{(?:[^{}]|\{[^{}]*\})*\})(?=,children:)'),
 			        r"\1...(" + SELECTABLE_CLICK + r")(\2)"),
 			# Upstream, a press on the prompt's question (which index.css gives user-select:text)
 			# focuses the nearest focusable element around it, the permission prompt's container,
@@ -779,19 +783,23 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# that was hidden when its turn ended gets marked as done still depends only on the
 				# turn and on agents and workflows, so a task that never ends (a dev server, say)
 				# cannot keep the mark away; the tab shows the mark once the session is not running.
-				Pattern(re.compile(r'(busy\.value,[\w$]+=([\w$]+)\.backgroundTaskIds\.value\.size>0)'
-				                   r'(?=,[\w$]+;if\([\w$]+\)[\w$]+="waiting_input")'),
+				# The state comes from a function of (the session, whether it is busy), found by its
+				# two tests that follow each other: whether anything waits for the user, then
+				# whether the session runs.
+				Pattern(re.compile(r'(\)return"waiting_input";if\([\w$]+\|\|([\w$]+)\.backgroundTaskIds\.value\.size>0)'
+				                   r'(?=\)return"running";)'),
 				        r"\1||\2.pccTasks.value.length>0"),
 				# The input footer shows its Agents pill (just before the model pill), which opens
-				# the Agent map, only while that map has agents. Show it also while any of those
-				# tasks that are not agents runs (the pill counts working agents already). Between
-				# the agents and the flag that says whether to show the pill, the bundle may declare
-				# other variables (each without commas or braces, such as the new look's own words
-				# for running tasks), and the flag may test those words first
-				# (`words?!0:agents.size>0`). The footer re-fits its items by itself when the pill
-				# appears or goes, and when the text in it changes ...
-				Pattern(re.compile(r"(([\w$]+)=([\w$]+)\.agentMapAgents\.value,(?:[\w$]+=[^,;{}]*,)*"
-				                   r"[\w$]+=[\w$]+!==void 0&&(?:\([\w$]+\?!0:)?)\2\.size>0"),
+				# the Agent map, only while that map has agents (to which the footer adds the agents
+				# of running workflows) or, in the old look, once a workflow has run. Show it also
+				# while any of those tasks that are not agents runs (the pill counts working agents
+				# already). Between the agents and the flag that says whether to show the pill, the
+				# bundle may declare other variables (each without commas or braces, such as the new
+				# look's own words for running tasks), and the flag may test such variables first
+				# (`hasRunWorkflow||(words?!0:agents.size>0)`). The footer re-fits its items by
+				# itself when the pill appears or goes, and when the text in it changes ...
+				Pattern(re.compile(r"(([\w$]+)=[\w$]+\(([\w$]+)\.agentMapAgents\.value,[\w$]+\),(?:[\w$]+=[^,;{}]*,)*"
+				                   r"[\w$]+=[\w$]+!==void 0&&\([\w$]+\|\|\([\w$]+\?!0:)\2\.size>0(?=\)\))"),
 				        r"\1(\2.size>0||" + non_agent_tasks(r"\3") + ">0)"),
 				# ... pass the pill the number of those tasks that are not agents (which it counts
 				# already), in the props that the pill's wrapper returns it with ...
@@ -892,7 +900,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# panel's chats run in (see COMMIT_LINKS's open). A confined extension (only on macOS,
 			# under some managed settings) leaves the link to openURL's own code, which then refuses
 			# every address that is not https. (isConfined exists only from 2.1.332 on.)
-			Pattern(re.compile(r"(async openURL\(([\w$]+)\)\{)"),
+			Pattern(re.compile(r"(async openURL\(([\w$]+)(?:,[\w$]+)*\)\{)"),
 			        lambda match: f"{match[1]}if(!this.isConfined?.()&&{match[2]}.startsWith({scheme}))"
 			                      f'return({commit_links})({scheme}).open(require("vscode"),this.cwd,{match[2]});'),
 			# Make a tab that the webview's "open_in_editor" request opens an ordinary chat tab.
@@ -918,7 +926,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# after it as its body. A gateway sign-in (see onCode) still opens the browser URL that
 			# its gateway gives, if any.
 			Pattern(re.compile(r"(automaticUrl:([\w$]+)(?![\w$]).{0,3000}?)"
-			                   r"try\{await [\w$]+\(this\.openURL\(\2\),[\w$]+\)\}catch\(([\w$]+)\)\{"
+			                   r"try\{await [\w$]+\(this\.openURL\(\2(?:,[^()]*)?\),[\w$]+\)\}catch\(([\w$]+)\)\{"
 			                   r"if\(\3 instanceof [\w$]+\)throw \3;this\.logger\.warn\(`Failed to open browser: \$\{\3\}`\)\}"),
 			        r"\1;"),
 		],
