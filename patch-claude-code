@@ -663,16 +663,22 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r"\1{let pccTokens=\2.usage?.output_tokens_details?.thinking_tokens,"
 				        r'pccBlock=this.contentBlocks.find((pccB)=>pccB.content.type==="thinking");'
 				        r"if(pccTokens>0&&pccBlock)pccBlock.pccThinkingTokens.value=pccTokens}"),
-				# In a reopened conversation, every saved frame of a message (one per block)
-				# carries the message's final usage; the rows are built frame by frame, and a
-				# message's rows are next to each other.
+				# In a reopened conversation, the saved frames of a message (usually one per block)
+				# carry the message's final usage, if its stream got that far. The rows are built
+				# frame by frame; a frame's first thinking block gets the count unless an earlier
+				# row of the message has a thinking block. That search goes back over rows of other
+				# messages, and stops at an assistant row of another message in the same thread.
 				Pattern(re.compile(r"(let ([\w$]+)=[\w$]+\(([\w$]+)\)\?\?[\w$]+\(\3,\{foldedIntoTurn:[\w$]+,hiddenFromChat:[\w$]+\}\);"
 				                   r"if\(\2\)([\w$]+)\.push\(\2\))(?=\})"),
-				        r'\1;if(\2&&\3.type==="assistant"&&!\3.parent_tool_use_id){'
+				        r'\1;if(\2&&\3.type==="assistant"){'
 				        r"let pccTokens=\3.message.usage?.output_tokens_details?.thinking_tokens,"
 				        r'pccBlock=\2.content.find((pccB)=>pccB.content.type==="thinking");'
-				        r"for(let pccK=\4.length-2;pccBlock&&pccK>=0&&\4[pccK].betaMessageId===\2.betaMessageId;pccK--)"
-				        r'if(\4[pccK].content.some((pccB)=>pccB.content.type==="thinking"))pccBlock=void 0;'
+				        r"for(let pccK=\4.length-2;pccBlock&&pccK>=0;pccK--){"
+				        r"let pccRow=\4[pccK];"
+				        r"if(pccRow.betaMessageId===\2.betaMessageId){"
+				        r'if(pccRow.content.some((pccB)=>pccB.content.type==="thinking"))pccBlock=void 0}'
+				        r'else if(pccRow.type==="assistant"&&pccRow.betaMessageId!==void 0'
+				        r"&&pccRow.sdkParentToolUseId===\2.sdkParentToolUseId)break}"
 				        r"if(pccTokens>0&&pccBlock)pccBlock.pccThinkingTokens.value=pccTokens}"),
 				# The thinking row gets the signal as a prop. A finished row is drawn again only
 				# when certain props change, so the row subscribes to the signal itself, and shows
