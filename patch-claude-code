@@ -27,7 +27,6 @@
 - Clicking a commit ID in the chat shows that commit.
 - A chat's editor tab shows a spinning logo while the chat's session runs (including while the
   session's background tasks run).
-- The input footer counts the running background tasks that are not agents.
 - After a turn, while background tasks still run, the chat keeps a spinner, labeled with how many
   tasks run and the descriptions of those that have one.
 - The extension doesn't open a browser when the user signs in to Claude Code; the user opens the
@@ -47,7 +46,8 @@ desktop VS Code where the setting isn't set and the extension hasn't stored any 
 webview tells them apart by a function (isNewLook() in the comments here) that tests
 document.body.dataset.look. This script is made for the old look; where the new look's code sits in
 the way of a pattern, the pattern steps around it. The new look loads webview/newLook.css instead of
-webview/index.css, so none of the CSS changes reach it, while the JS changes still run in it.
+webview/index.css, so none of the changes to index.css reach it, while the JS changes still run in
+it.
 
 The comment on each pattern tells what that pattern changes, and why. These are the files that this
 script changes, with the main things that change in each:
@@ -69,7 +69,7 @@ script changes, with the main things that change in each:
                        instead of Chrome's; tool calls (the weight of their names, wrapped Bash and
                        PowerShell commands, counts of hidden lines); selectable text in
                        AskUserQuestion prompts; the background-task indicators; the width of the
-                       input box and of the permission prompts
+                       input box, of the permission prompts and of the voice call banner
   webview/monaco.css - the editor font for code in Monaco's hovers and in its select boxes'
                        dropdowns
   webview/index.js   - the font family of the Monaco diff editors; the model picker's rows; the
@@ -555,10 +555,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        + "[data-pcc-more]::after"
 			        + "{content:attr(data-pcc-more);display:block;grid-column:2;padding:0 4px 4px;color:var(--app-secondary-foreground)}"),
 			# Pulse the dot of the input footer's Agents pill whenever the pill shows the running
-			# dot (while an agent works; since 2.1.348, also while background tasks run and no agent
-			# works, waits for permission or has failed), unless the system or VS Code asks for
-			# reduced motion (VS Code by a body class that its webviews get from its reduce-motion
-			# setting).
+			# dot (for working agents; in 2.1.348, also for the running background tasks that the
+			# pill counts, except while an agent is waiting for permission or has failed), unless
+			# the system or VS Code asks for reduced motion (VS Code by a body class that its
+			# webviews get from its reduce-motion setting).
 			Pattern(re.compile(r"\Z"),
 			        "@media (prefers-reduced-motion:no-preference)"
 			        "{body:not(.vscode-reduce-motion) [data-agents-dot=running]>[data-status-dot=running]"
