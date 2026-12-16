@@ -172,7 +172,7 @@ WEBKIT_SCROLLBARS = "@supports selector(::-webkit-scrollbar)"
 TASKS_LABEL = (
 	'(pccTasks)=>pccTasks.length>0'
 	'&&`${pccTasks.length} background ${pccTasks.length===1?"task":"tasks"}`'
-	'+pccTasks.map((pccTask)=>pccTask.description).filter(Boolean)'
+	'+pccTasks.filter(Boolean)'
 	'.map((description,index)=>(index>0?" · ":": ")+description).join("")'
 )
 # A JS function that takes the click handler of an element whose text is to be selectable (or
@@ -842,8 +842,8 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# for hosts to leave out of activity indicators. The session keeps the IDs of the
 				# agents and workflows among them (backgroundTaskIds) and the tasks that are not
 				# agents (backgroundTasks). Give each session a pccTasks signal, next to
-				# backgroundTaskIds, of the tasks in that set that are activity (agents too), as
-				# [{description}] ...
+				# backgroundTaskIds, with the description of each task in that set that is activity
+				# (agents too; undefined for a task without a description) ...
 				Pattern(re.compile(r"(?<=[;{])backgroundTaskIds=([\w$]+)\(new Set\);"),
 				        r"\g<0>pccTasks=\1([]);"),
 				# ... set from each such set, with each description passed through the function that
@@ -853,7 +853,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				Pattern(re.compile(r"(handleBackgroundTasksChanged\(([\w$]+)\)\{)"
 				                   r"(?=[^}]*description:([\w$]+)\([\w$]+\.description\))"),
 				        r"\1let pccTasks=\2.tasks.filter((pccTask)=>pccTask.ambient!==!0)"
-				        r".map((pccTask)=>({description:\3(pccTask.description)}));"
+				        r".map((pccTask)=>\3(pccTask.description));"
 				        r"if(JSON.stringify(pccTasks)!==JSON.stringify(this.pccTasks.value))this.pccTasks.value=pccTasks;"),
 				# ... and emptied wherever the session forgets its background tasks (when its CLI
 				# process restarts, for one).
