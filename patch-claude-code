@@ -732,29 +732,33 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			                   r"let ([\w$]+)=[\w$]+\(null\),[^;]*;return )([\w$]+)"
 			                   r"(\(\(\)=>\{let [\w$]+=\3\.current;.*?\{ref:\3,className:[\w$]+\.toolBodyRowContent)(?=,)"),
 			        r"\1\4(" + count_hidden_lines(r"\3.current") + r",[\2]),\4\5" + '+" pccCounted"'),
-			# The webview has its own "copy" listener, for selections that include KaTeX math: it
-			# makes the copy's text/html and text/plain from just the selected elements that are
-			# shown (without buttons, and with the selection's list, table and code ancestors around
-			# them), putting each formula's TeX in place of the formula. Have it make the copy of
-			# every selection, by dropping the early return of the function that collects the
-			# selected elements when they hold no formula ...
-			Pattern(re.compile(r"if\([\w$]+\.length===0\)return null;"
-			                   r"(?=let [\w$]+=[\w$]+\.commonAncestorContainer,[\w$]+=[\w$]+\.toString\(\)\.trim\(\)===)"),
-			        ""),
-			# ... and add the listener when the webview starts, rather than once it has loaded math
-			# rendering: in front of the listener's function declaration (at the top level of the
-			# module, so hoisted), which is found by its first statement. Adding it again later does
-			# nothing.
-			Pattern(re.compile(r"(?<=\})(?=function ([\w$]+)\(([\w$]+)\)\{let ([\w$]+)=document\.getSelection\(\);"
-			                   r"if\(!\2\.clipboardData\|\|!\3\|\|\3\.isCollapsed)"),
-			        r'document.addEventListener("copy",\1);'),
-			# Make copying from the chat give markdown: put the COPY_AS_MARKDOWN function, which
-			# replaces the text/plain of the copies that that listener makes, right after the
-			# markdown component's CSS-module map (a statement at the top level of the module, so
-			# the function runs when the webview starts), and call it with a selector for that
-			# component's root class and with the scheme of the commit links.
-			Pattern(re.compile(r'(var [\w$]+=\{root:"root_([\w-]+)",[^}]*codeBlockWrapper:[^}]*\};)'),
-			        lambda match: match[1] + copy_as_markdown + '(".root_' + match[2] + '",' + scheme + ');'),
+			# Copying as markdown, all or none: without the third pattern, the first two would only
+			# have the webview's own listener make the copy of every selection.
+			[
+				# The webview has its own "copy" listener, for selections that include KaTeX math:
+				# it makes the copy's text/html and text/plain from just the selected elements that
+				# are shown (without buttons, and with the selection's list, table and code
+				# ancestors around them), putting each formula's TeX in place of the formula. Have
+				# it make the copy of every selection, by dropping the early return of the function
+				# that collects the selected elements when they hold no formula ...
+				Pattern(re.compile(r"if\([\w$]+\.length===0\)return null;"
+				                   r"(?=let [\w$]+=[\w$]+\.commonAncestorContainer,[\w$]+=[\w$]+\.toString\(\)\.trim\(\)===)"),
+				        ""),
+				# ... and add the listener when the webview starts, rather than once it has loaded
+				# math rendering: in front of the listener's function declaration (at the top level
+				# of the module, so hoisted), which is found by its first statement. Adding it again
+				# later does nothing.
+				Pattern(re.compile(r"(?<=\})(?=function ([\w$]+)\(([\w$]+)\)\{let ([\w$]+)=document\.getSelection\(\);"
+				                   r"if\(!\2\.clipboardData\|\|!\3\|\|\3\.isCollapsed)"),
+				        r'document.addEventListener("copy",\1);'),
+				# Make copying from the chat give markdown: put the COPY_AS_MARKDOWN function, which
+				# replaces the text/plain of the copies that that listener makes, right after the
+				# markdown component's CSS-module map (a statement at the top level of the module,
+				# so the function runs when the webview starts), and call it with a selector for
+				# that component's root class and with the scheme of the commit links.
+				Pattern(re.compile(r'(var [\w$]+=\{root:"root_([\w-]+)",[^}]*codeBlockWrapper:[^}]*\};)'),
+				        lambda match: match[1] + copy_as_markdown + '(".root_' + match[2] + '",' + scheme + ');'),
+			],
 			# Make each commit ID in markdown a link (see COMMIT_LINKS). The markdown component
 			# picks its remark plugins (and URL transform) by its links mode, "live" or "text"
 			# (which shows a link as its text and its address), in a function at the top level of
