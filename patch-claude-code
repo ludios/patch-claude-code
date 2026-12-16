@@ -351,9 +351,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 	return {
 		"webview/index.css": [
 			# Every rule that uses the chat font (the page's, which the rest of the text inherits,
-			# and those of buttons, menus and headers) puts TEXT_FONT ahead of it.
-			Pattern(re.compile(r"(?<![\w-])font-family:var\(--vscode-chat-font-family\)"),
-			        "font-family:" + TEXT_FONT + ",var(--vscode-chat-font-family)", sweep=True),
+			# and those of buttons, menus and headers) puts TEXT_FONT ahead of it. So does the rule
+			# of the mods' panels, whose font is --mod-font-family (the chat font with a font for
+			# box-drawing characters put before any sans-serif in it), or else the chat font.
+			Pattern(re.compile(r"(?<![\w-])font-family:(?=var\((?:--mod-font-family,var\()?--vscode-chat-font-family\))"),
+			        "font-family:" + TEXT_FONT + ",", sweep=True),
 			# Form controls don't inherit the page's font, and some of the webview's (such as the
 			# session list's search box) set none, so they were in Chrome's default control font.
 			# Make them inherit it, after the page's rule; rules that set a control's font, all more
@@ -374,10 +376,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# the chat font size, as the footer's texts do. The box is capped both by its absolutely
 			# positioned container and by its own wrapper inside that, so the two rules are widened
 			# together or not at all. The permission prompts, which replace the box inside the same
-			# container, get the same width (and so does the voice call banner, which shares their
-			# rule).
+			# container, get the same width, and so does the voice call banner above them.
 			[widen_to_input_width("inputContainer"), widen_to_input_width("inputWrapper")],
 			widen_to_input_width("permissionsContainer"),
+			widen_to_input_width("bannerOverCard"),
 			# The "small monospace" size (branch pills, changed-file lists, git summaries) becomes
 			# the plain editor size.
 			Pattern(re.compile(r"--app-monospace-font-size-small:[^;}]+"),
