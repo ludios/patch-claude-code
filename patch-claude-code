@@ -693,7 +693,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				                   r"(let\[[\w$]+,[\w$]+\]=([\w$]+)\(!1\),[^;]*,([\w$]+)=[\w$]+\(null\);"
 				                   r"([\w$]+)\(\(\)=>\{let [\w$]+=\4\.current;(?:(?!function )[\s\S])*?)"
 				                   r"([\w$]+&&([\w$]+)\?([\w$]+)\([\w$]+,\{estimate:\7\}\)):null"
-				                   r'(?=;if\(![\w$]+\.thinking\|\|![\w$]+\.thinking\.trim\(\)\)return [\w$]+\("div",\{className:`\$\{([\w$]+)\.thinking\})'),
+				                   r'(?=;if\(![\w$]+\)return [\w$]+\("div",\{className:`\$\{([\w$]+)\.thinking\})'),
 				        r"\1,pccThinkingTokens:pccSignal}){"
 				        r"let[pccTokens,pccSetTokens]=\3(()=>pccSignal?.peek());"
 				        r"\5(()=>pccSignal?.subscribe(pccSetTokens),[pccSignal]);"
@@ -750,11 +750,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r'document.addEventListener("copy",\1);'),
 			# Make copying from the chat give markdown: put the COPY_AS_MARKDOWN function, which
 			# replaces the text/plain of the copies that that listener makes, right after the
-			# statement that defines the initializer of the markdown component's CSS-module map (a
-			# statement at the top level of the module, so the function runs when the webview
-			# starts), and call it with a selector for that component's root class and with the
-			# scheme of the commit links.
-			Pattern(re.compile(r'(var [\w$]+=[\w$]+\(\(\)=>\{[\w$]+=\{root:"root_([\w-]+)",[^}]*codeBlockWrapper:[^}]*\}\}\);)'),
+			# markdown component's CSS-module map (a statement at the top level of the module, so
+			# the function runs when the webview starts), and call it with a selector for that
+			# component's root class and with the scheme of the commit links.
+			Pattern(re.compile(r'(var [\w$]+=\{root:"root_([\w-]+)",[^}]*codeBlockWrapper:[^}]*\};)'),
 			        lambda match: match[1] + copy_as_markdown + '(".root_' + match[2] + '",' + scheme + ');'),
 			# Make each commit ID in markdown a link (see COMMIT_LINKS). The markdown component
 			# picks its remark plugins (and URL transform) by its links mode, "live" or "text"
