@@ -19,8 +19,10 @@
 // italic text is always between "*"s and bold text between "**"s, and
 // text is not escaped (except for a "|" in a table cell), so text that
 // looks like markdown syntax, such as a literal "*", becomes that syntax.
-// Where the selection starts or ends inside an element:
-// - a selection that is all code is copied as just that code;
+// A selection whose shown text (apart from whitespace) is all in one code
+// block, or all in one piece of inline code, is copied as just that code,
+// as it is, even when the selection starts or ends in the blocks around
+// it. Where the selection starts or ends inside an element:
 // - a selection inside one block is copied without that block's markup (a
 //   heading's "#", an item's bullet), but with the markup of the inline
 //   elements around it (bold, a link);
@@ -140,9 +142,13 @@
 			const math = top.closest(".katex-display") ?? top.closest(".katex");
 			if (math)
 				return this.math(math);
-			// A selection that is all code is copied as just that code.
-			if (top.closest("pre, code"))
-				return this.rawText(top);
+			// A selection that is all code is copied as just that code, as it
+			// is: one inside a code element, or one whose shown text is all
+			// in one code element (such as a code block selected along with
+			// the edges of the blocks around it).
+			const code = top.closest("pre, code") ?? this.soleCode(top);
+			if (code)
+				return this.rawText(code);
 			if (top.matches("thead, tbody, tfoot, tr"))
 				top = top.closest("table");
 			// The selection is inside `top`, so the markup of `top`'s block
@@ -250,6 +256,30 @@
 		 */
 		rawText(element) {
 			return this.part(element).toString();
+		}
+
+		/**
+		 * @param {Element} parent
+		 * @returns {Node[]} the selected, shown text nodes in `parent` whose
+		 *   selected part is not only whitespace, and the selected, shown
+		 *   images and checkboxes in it
+		 */
+		content(parent) {
+			return this.children(parent).flatMap((child) =>
+				child instanceof Element ? child.matches("img, input") ? [child] : this.content(child)
+				: this.slice(child).trim() === "" ? [] : [child]);
+		}
+
+		/**
+		 * @param {Element} top  an element that holds all of the selection
+		 * @returns {Element | null} the code block (pre) or inline code element
+		 *   that holds all of the selected, shown content in `top` (apart from
+		 *   whitespace), or null when no one code element holds all of it
+		 */
+		soleCode(top) {
+			const codes = new Set(this.content(top).map((node) =>
+				node.parentElement.closest("pre") ?? node.parentElement.closest("code")));
+			return codes.size === 1 ? codes.values().next().value : null;
 		}
 
 		/**

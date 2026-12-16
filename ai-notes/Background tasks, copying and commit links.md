@@ -15,6 +15,7 @@
 - Upstream adds that listener only once KaTeX loads, and its range helper returns null when the selection holds no `.katex`; the patcher drops that early return and adds the listener at startup (a hoisted top-level function). The listener makes text/html with the selection's list, table and pre ancestors, without hidden or `user-select:none` text and buttons.
 - Fixture facts: `.root_HASH p{white-space:pre-wrap}`; each formula sits in an inline `span[data-redrawn]`; KaTeX output is htmlAndMathml, with the TeX in `annotation[encoding="application/x-tex"]`.
 - The "Copy response" hover button and `/copy [N]` already copy a whole reply's raw markdown.
+- By the user's choice (2026-12-16), a selection whose shown text is all in one code block (or one inline code) copies as just that code, without a fence, even when it starts or ends in the blocks around it (`soleCode`). The text is as selected, so a whole block ends with the newline that the renderer appends; the block's own Copy button trims that (except for diffs).
 
 ## Commit links
 

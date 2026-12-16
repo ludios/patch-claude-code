@@ -111,8 +111,8 @@ CASES = [
 		'<li class="task-list-item"><input type="checkbox" checked disabled> done</li>\n</ul>'),
 		"- [ ] todo\n- [x] done"),
 	Case("fence in a code block", markdown(
-		CODE_BLOCK.format(language="md", code="```\ninner\n```\n")),
-		"````md\n```\ninner\n```\n````"),
+		'<p>Example:</p>\n' + CODE_BLOCK.format(language="md", code="```\ninner\n```\n")),
+		"Example:\n\n````md\n```\ninner\n```\n````"),
 	Case("table", markdown(
 		'<table>\n<thead>\n<tr>\n<th style="text-align:left">Left</th>\n<th style="text-align:center">Mid</th>\n'
 		'<th style="text-align:right">Right</th>\n<th>None</th>\n</tr>\n</thead>\n<tbody>\n'
@@ -165,6 +165,20 @@ CASES = [
 		"= 1\nb = 2\nc", select=("= 1", "c")),
 	Case("inside inline code", markdown('<p>Call <code>foo_bar()</code> now.</p>'),
 		"o_bar(", select=("o_b", "r(")),
+	Case("whole code block", markdown(CODE_BLOCK.format(language="py", code="x = 1\n")),
+		"x = 1\n"),
+	Case("code block with the edges of the blocks around it", markdown(
+		'<p>Intro</p>\n' + CODE_BLOCK.format(language="sh", code="echo one\necho two\n") + '\n<p>Outro</p>'),
+		"echo one\necho two\n", select=("]Intro", "[Outro")),
+	Case("code block in a list item", markdown(
+		'<ol>\n<li>\n<p>Run:</p>\n' + CODE_BLOCK.format(language="sh", code="make\n")
+		+ '\n</li>\n<li>\n<p>Next</p>\n</li>\n</ol>'),
+		"make\n", select=("]Run:", "[Next")),
+	Case("inline code with the spaces around it", markdown('<p>Call <code>foo_bar()</code> now.</p>'),
+		"foo_bar()", select=("]Call", "[now")),
+	Case("two code blocks", markdown(
+		CODE_BLOCK.format(language="sh", code="one\n") + '\n' + CODE_BLOCK.format(language="sh", code="two\n")),
+		"```sh\none\n```\n\n```sh\ntwo\n```"),
 	Case("across numbered items", markdown(
 		'<ol start="3">\n<li>third</li>\n<li>fourth</li>\n<li>fifth</li>\n</ol>'),
 		"3. ird\n4. fou", select=("ird", "fou")),
