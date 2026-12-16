@@ -23,7 +23,7 @@
    ```
 
    Run it outside the extension directory: `deno run -A scope.mjs FILE OFFSET...`.
-4. Also diff the stock CSS rules of each restyled component between the two versions (normalize the 6-character CSS-module hashes first). In 2.1.331, a table restyle silently defeated a patch while every anchor still matched.
+4. Also diff the stock CSS rules of each restyled component between the two versions (normalize the 6-character CSS-module hashes first). In 2.1.331, a table restyle silently defeated a patch while every anchor still matched. For the design goal (see "Working in this repo"), also diff the two versions' (selector, font-size) pairs.
 5. After the patcher succeeds, compare the per-pattern match counts (`Nx /regex/` lines) of the old and the new version; a sweep whose count jumps deserves a look.
 
 ## Version history of breaks
@@ -47,3 +47,11 @@
   - On its first start in a desktop VS Code where `claudeCode.newLook` isn't set and the extension's global storage directory doesn't exist yet, the extension can set `claudeCode.newLook` to true in the user settings (`w5t` in extension.js; it has two more conditions that weren't read). An existing install is not switched.
   - The three patterns for the reported state, the Agents pill's flag and the markdown CSS-module map match only the 2.1.339 shapes, so on 2.1.337 the patcher now leaves out copy-as-markdown and the task indicators.
   - Also new, untouched by the patcher: find-in-chat (`::highlight(found)`), and VS Code context-menu commands for links (`claude-vscode.copyLink` and others) that the new look uses.
+- 2.1.340 to 2.1.348: 4 anchors broke by 2.1.348 (fixed in 21ea92f9f384, b4b835be713c), and two CSS rules got past the patcher without a warning (fixed in d312e31760a9). Only 2.1.348 was looked at.
+  - Most of 2.1.339's lazy initializers are gone: the markdown CSS-module map is declared with its value again (`var cs={root:…};`).
+  - `index.js` and `extension.js` are pure ASCII now (`\u00b7`, `\u2026`), so a regex must not anchor on a literal non-ASCII character of the bundle. A patched `index.js` still has the patcher's own non-ASCII text; the webview loads it as a module, which is always read as UTF-8.
+  - The thinking row computes `hasText=!!block.thinking&&!!block.thinking.trim()` once and tests it. While a closed thought streams, the row also keeps its block in a module-level WeakSet, which the code that processes stream events reads (what for was not looked into).
+  - The old look's Agents pill counts background tasks itself (see "Background tasks, copying and commit links"), so the patcher's three pill patterns were dropped.
+  - Found by step 4: the rule of the element that holds what a mod draws (`gr.root`, around `[data-engine-markdown]` trees) became `font-family:var(--mod-font-family,var(--vscode-chat-font-family)),"Mod cells"` (the body's `--mod-font-family` is the chat font with `"Mod cells"` put before `sans-serif`), which the font sweep passed by; and the voice call banner's `.bannerOverCard` got a rule of its own, apart from `.permissionsContainer`.
+  - New and untouched: a `.rating` line under an auto-mode block ("Was this block right?", `font-size:.85em`; shown only when the session's config lists its channel in `blockRatingChannels`, with analytics and product feedback on), a third `.card` at `.95em`, an `.olderMessages` button in the chat, and `dir` attributes with `unicode-bidi:isolate` in markdown.
+  - The two re-anchored patterns (the thinking row's and the markdown map's) match only the 2.1.348 shapes, so on 2.1.339 the patcher now leaves out the thinking-token count and copy-as-markdown.
