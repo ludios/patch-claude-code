@@ -1,6 +1,6 @@
 # Thinking token counts
 
-Verified on 2.1.339 (2026-12-08).
+Verified on 2.1.339 (2026-12-08), whose minified names appear below. On 2.1.348 (2026-12-16), only the patcher's count was checked again, after its row pattern was re-anchored: a captured stream put the API's count (276) on the thinking block's signal. Since 21ea92f9f384, that pattern doesn't match 2.1.339.
 
 ## The CLI's live estimate
 
