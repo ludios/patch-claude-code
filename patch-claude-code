@@ -344,11 +344,15 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 	return {
 		"webview/index.css": [
 			# Every rule that uses the chat font (the page's, which the rest of the text inherits,
-			# and those of buttons, menus and headers) puts TEXT_FONT ahead of it. So does the rule
-			# of the mods' panels, whose font is --mod-font-family (the chat font with a font for
-			# box-drawing characters put before any sans-serif in it), or else the chat font.
-			Pattern(re.compile(r"(?<![\w-])font-family:(?=var\((?:--mod-font-family,var\()?--vscode-chat-font-family\))"),
+			# and those of buttons, menus and headers) puts TEXT_FONT ahead of it.
+			Pattern(re.compile(r"(?<![\w-])font-family:(?=var\(--vscode-chat-font-family\))"),
 			        "font-family:" + TEXT_FONT + ",", sweep=True),
+			# So does the one rule whose font is --mod-font-family (or the chat font, where that
+			# variable isn't set), followed by a font for box-drawing characters. index.js sets the
+			# variable to the chat font's family list, with that font for box-drawing characters put
+			# before the list's first sans-serif.
+			Pattern(re.compile(r"(?<![\w-])font-family:(?=var\(--mod-font-family,var\(--vscode-chat-font-family\)\))"),
+			        "font-family:" + TEXT_FONT + ","),
 			# Form controls don't inherit the page's font, and some of the webview's (such as the
 			# session list's search box) set none, so they were in Chrome's default control font.
 			# Make them inherit it, after the page's rule; rules that set a control's font, all more
