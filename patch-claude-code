@@ -23,8 +23,8 @@
   fading out.
 - The text in the question tabs, question, options, and option preview of a pending AskUserQuestion
   prompt can be selected.
-- Copying text from the chat produces markdown, except that copying just code (in one code block,
-  or in one piece of inline code) produces just that code.
+- Copying text from the chat produces markdown, except that copying just code produces just that
+  code (also from one code block, when the selection starts or ends in the text around it).
 - Clicking a commit ID in the chat shows that commit.
 - A chat's editor tab shows a spinning logo while the chat's session runs (including while the
   session's background tasks run).

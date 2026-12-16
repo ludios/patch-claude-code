@@ -19,10 +19,11 @@
 // italic text is always between "*"s and bold text between "**"s, and
 // text is not escaped (except for a "|" in a table cell), so text that
 // looks like markdown syntax, such as a literal "*", becomes that syntax.
-// A selection whose shown text (apart from whitespace) is all in one code
-// block, or all in one piece of inline code, is copied as just that code,
-// as it is, even when the selection starts or ends in the blocks around
-// it. Where the selection starts or ends inside an element:
+// A selection that is all code is copied as just the selected text of
+// that code: a selection inside one code element, or one whose selected,
+// shown content (apart from whitespace) is all in one code block, even
+// when it starts or ends in the blocks around that code block. Where the
+// selection starts or ends inside an element:
 // - a selection inside one block is copied without that block's markup (a
 //   heading's "#", an item's bullet), but with the markup of the inline
 //   elements around it (bold, a link);
@@ -143,10 +144,10 @@
 			if (math)
 				return this.math(math);
 			// A selection that is all code is copied as just that code, as it
-			// is: one inside a code element, or one whose shown text is all
-			// in one code element (such as a code block selected along with
+			// is: one inside a code element, or one whose shown content is
+			// all in one code block (such as a code block selected along with
 			// the edges of the blocks around it).
-			const code = top.closest("pre, code") ?? this.soleCode(top);
+			const code = top.closest("pre, code") ?? this.soleCodeBlock(top);
 			if (code)
 				return this.rawText(code);
 			if (top.matches("thead, tbody, tfoot, tr"))
@@ -260,26 +261,46 @@
 
 		/**
 		 * @param {Element} parent
-		 * @returns {Node[]} the selected, shown text nodes in `parent` whose
-		 *   selected part is not only whitespace, and the selected, shown
-		 *   images and checkboxes in it
+		 * @yields {Node} each piece of the selected, shown content in
+		 *   `parent` that gives markdown: each code block, formula, rule,
+		 *   image and checkbox as one piece (a code block only when its
+		 *   selected text is not only whitespace, and a formula only when
+		 *   any of its drawn glyphs are selected), and each text node
+		 *   outside those, when its selected part is not only whitespace
 		 */
-		content(parent) {
-			return this.children(parent).flatMap((child) =>
-				child instanceof Element ? child.matches("img, input") ? [child] : this.content(child)
-				: this.slice(child).trim() === "" ? [] : [child]);
+		*pieces(parent) {
+			for (const child of this.children(parent)) {
+				if (!(child instanceof Element)) {
+					if (this.slice(child).trim() !== "")
+						yield child;
+				} else if (child.matches("pre")) {
+					if (this.rawText(child).trim() !== "")
+						yield child;
+				} else if (child.matches(".katex-display, .katex")) {
+					if (this.math(child) !== "")
+						yield child;
+				} else if (child.matches('hr, img, input[type="checkbox"]')) {
+					yield child;
+				} else {
+					yield* this.pieces(child);
+				}
+			}
 		}
 
 		/**
 		 * @param {Element} top  an element that holds all of the selection
-		 * @returns {Element | null} the code block (pre) or inline code element
-		 *   that holds all of the selected, shown content in `top` (apart from
-		 *   whitespace), or null when no one code element holds all of it
+		 * @returns {Element | null} the code block in rendered markdown that
+		 *   is the one piece (see pieces) of the selected, shown content in
+		 *   `top`, or null when that content holds anything else, or nothing
 		 */
-		soleCode(top) {
-			const codes = new Set(this.content(top).map((node) =>
-				node.parentElement.closest("pre") ?? node.parentElement.closest("code")));
-			return codes.size === 1 ? codes.values().next().value : null;
+		soleCodeBlock(top) {
+			let sole = null;
+			for (const piece of this.pieces(top)) {
+				if (sole || piece.nodeName !== "PRE" || this.isPlain(piece))
+					return null;
+				sole = piece;
+			}
+			return sole;
 		}
 
 		/**

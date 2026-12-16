@@ -175,7 +175,16 @@ CASES = [
 		+ '\n</li>\n<li>\n<p>Next</p>\n</li>\n</ol>'),
 		"make\n", select=("]Run:", "[Next")),
 	Case("inline code with the spaces around it", markdown('<p>Call <code>foo_bar()</code> now.</p>'),
-		"foo_bar()", select=("]Call", "[now")),
+		"`foo_bar()`", select=("]Call", "[now")),
+	Case("code block and a rule", markdown(
+		CODE_BLOCK.format(language="sh", code="ls\n") + '\n<hr>\n<p>Next</p>'),
+		"```sh\nls\n```\n\n---", select=("ls", "[Next")),
+	Case("code block and the start of a formula", markdown(
+		CODE_BLOCK.format(language="sh", code="ls\n") + '\n' + katex("a^2", True)),
+		"ls\n", select=("ls", "[rendered")),
+	Case("code outside markdown and the edge of a reply",
+		'<div><pre>ls<span style="display:none">HIDDEN</span> -la</pre></div>' + markdown('<p>Reply</p>'),
+		"ls -la", select=("ls", "[Reply")),
 	Case("two code blocks", markdown(
 		CODE_BLOCK.format(language="sh", code="one\n") + '\n' + CODE_BLOCK.format(language="sh", code="two\n")),
 		"```sh\none\n```\n\n```sh\ntwo\n```"),
