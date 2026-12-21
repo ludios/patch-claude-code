@@ -218,6 +218,7 @@ MYTHOS = "claude-mythos-5-2"
 MODEL_LINEUP = [
 	(MYTHOS,             "Mythos 5.2"),
 	("claude-fable-5-2", "Fable 5.2"),
+	("claude-opus-5-6",  "Opus 5.6"),
 	("claude-opus-5-5",  "Opus 5.5"),
 	("claude-opus-4-8",  "Opus 4.8"),
 	("claude-opus-4-6",  "Opus 4.6"),
