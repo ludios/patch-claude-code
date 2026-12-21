@@ -875,33 +875,43 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				Pattern(re.compile(r'(\.backgroundTaskIds\.value\.size>0\)return"running";'
 				                   r'return ([\w$]+)\.heldPeerMessages\.value\.length>0\?"waiting_input":)"idle"'),
 				        r'\1\2.pccTasks.value.length>0?"running":"idle"'),
-				# The chat shows its spinner row while the session is visibly busy (busy, or drawing
-				# a reopened conversation's saved messages before it has loaded, with the extension
-				# host responding, and not held by another panel) and while neither a permission
-				# prompt nor a question waits. Show it also while the session is not visibly busy
-				# but any of those tasks runs, with the host responding and the session not held by
-				# another panel (visiblyBusy's other two conditions, copied), with TASKS_LABEL's
-				# label in place of the random verbs: given a label, the row's usual spinner shows
-				# it instead of them (the engine surface's spinner, which doesn't take a label, is
-				# not used then). A click on the row opens the Agent map, where the tasks are
-				# listed, by the function that the footer's Agents pill calls when clicked (which
-				# logs the click as one on the pill), as the row stands in for the pill. That
-				# function is the onOpenAgentMap in the props that the same component gives the
-				# footer, about 3 KB after the row: up to 2.1.336, an inline
-				# `()=>open("footer_pill")`; since 2.1.337, a variable that holds such a function.
-				# Found by the flag that says when to show the row, which may follow other
-				# declarations in its `let` statement (and pccLabel is declared in that statement).
-				Pattern(re.compile(r"(let (?:[^;]*?,)?)([\w$]+)=(([\w$]+)\.visiblyBusy\.value)"
-				                   r"(&&[^,;]*?\.permissionRequests\.value\.length[^,;]*?&&!\4\.userDialogRequests\.value\.length,"
-				                   r'[\w$]+=[\w$]+\("div",\{className:[\w$]+\.spinnerRow,children:\[?([\w$]+)\("div",\{)'
-				                   r"((?:className:[\w$]+\.spinner,)?children:\2&&\(\4\.engineSurface)"
-				                   r"(\?[^;]*?:\6\([\w$]+,\{)(?=permissionMode:)"
-				                   r'(?=.{0,10000}?onOpenAgentMap:(\(\)=>[\w$]+\("footer_pill"\)|[\w$]+)[,}])'),
-				        r"\1pccLabel=!\3&&!\4.context.hostUnresponsive.value&&!\4.heldElsewhere.value"
-				        r"&&(" + TASKS_LABEL + r")(\4.pccTasks.value),\2=(\3||pccLabel)\5"
+				# The chat's spinner row shows its spinner while the session is visibly busy (busy,
+				# or drawing a reopened conversation's saved messages before it has loaded, with the
+				# extension host responding, and not held by another panel) and while neither a
+				# permission prompt nor a question waits. Show the spinner also while the session is
+				# not visibly busy but any of those tasks runs, under the same conditions otherwise
+				# (visiblyBusy's other two conditions, copied), with TASKS_LABEL's label in place of
+				# the random verbs: given a label, the row's usual spinner shows it instead of them
+				# (the engine surface's spinner, which doesn't take a label, is not used then). The
+				# flag that says when to show the spinner keeps its value, as the row's class and
+				# its note about a retried API request also depend on it. A click on the spinner's
+				# element opens the Agent map, where the tasks are listed, by the function that the
+				# footer's Agents pill calls when clicked (which logs the click as one on the pill),
+				# as the label stands in for the pill. That function is in the variable that the
+				# same component gives the footer as onOpenAgentMap, about 3 KB after the row.
+				#
+				# Since 2.1.354, the spinner's element also holds upstream's own line about
+				# background tasks ("1 task still running · Claude will continue when it finishes"),
+				# which a session shows only where an experiment gate is on (showsWaits), and only
+				# for shell commands that the conversation's Bash or PowerShell calls started.
+				# Leave that line out while the label shows: the label counts the same tasks, and
+				# the CSS for data-pcc-tasks lays out just the spinner.
+				#
+				# Found by the flag, which may follow other declarations in its `let` statement
+				# (and pccLabel is declared in that statement).
+				Pattern(re.compile(r"(let (?:[^;]*?,)?([\w$]+)=(([\w$]+)\.visiblyBusy\.value)"
+				                   r"(&&[^,;]*?\.permissionRequests\.value\.length[^,;]*?&&!\4\.userDialogRequests\.value\.length))"
+				                   r"(,([\w$]+)=[^,;]*?:[\w$]+\.spinnerRow,"
+				                   r'[\w$]+=[\w$]+\("div",\{className:\7,children:\[[\w$]+\("div",\{)'
+				                   r"(children:\[)\2(&&\(\4\.engineSurface)"
+				                   r"(\?[^;]*?:[\w$]+\([\w$]+,\{)(permissionMode:[^{}]*\}\)\),)"
+				                   r"(?=[\w$]+\([\w$]+,\{session:\4,context:[\w$]+,messages:[\w$]+\}\)\]\}\),)"
+				                   r"(?=.{0,10000}?onOpenAgentMap:([\w$]+)[,}])"),
+				        r"\1,pccLabel=!\3\5&&!\4.context.hostUnresponsive.value&&!\4.heldElsewhere.value"
+				        r"&&(" + TASKS_LABEL + r")(\4.pccTasks.value)\6"
 				        r'...(pccLabel&&{"data-pcc-tasks":"",title:pccLabel+" · Click to open the agent map",'
-				        r"onClick:()=>(\9)()}),"
-				        r"\7&&!pccLabel\8label:pccLabel||void 0,"),
+				        r"onClick:()=>\g<12>()}),"
+				        r"\8(\2||pccLabel)\9&&!pccLabel\g<10>label:pccLabel||void 0,\g<11>!pccLabel&&"),
 			],
 			# The sign-in to Claude Code doesn't open a browser (see extension.js), so have the
 			# "Continue in browser" screen's fallback label for the URL just say to open it. A
