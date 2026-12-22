@@ -11,6 +11,8 @@
 - The chat's markdown tables look less cramped.
 - The user's prompts in the chat stand out, are shown in full, and scroll with the rest of the
   chat instead of staying pinned to the top of the chat.
+- The chat keeps all of a conversation's messages, and loads the older ones without a click on
+  "Show older messages".
 - The scrollbars in the extension's webview look like VS Code's own.
 - The input box can grow wide enough (where the panel has the room) for its entire footer to fit
   on one row.
@@ -75,11 +77,12 @@ script changes, with the main things that change in each:
                        dropdowns
   webview/index.js   - the font family of the Monaco diff editors; the model picker's rows; the
                        tokens-in-context count; the thinking-token count; the user's prompts in the
-                       chat (not pinned, and shown in full); counts of hidden lines in tool calls;
-                       copying as markdown (with copy-as-markdown.js, from this script's directory);
-                       commit links (with commit-links.js); selectable text in AskUserQuestion
-                       prompts; the background-task indicators (in the tab icon and the spinner
-                       row); the label of the sign-in URL
+                       chat (not pinned, and shown in full); keeping and loading all of a
+                       conversation's messages; counts of hidden lines in tool calls; copying as
+                       markdown (with copy-as-markdown.js, from this script's directory); commit
+                       links (with commit-links.js); selectable text in AskUserQuestion prompts; the
+                       background-task indicators (in the tab icon and the spinner row); the label
+                       of the sign-in URL
   resources/native-binary/claude
                      - on NixOS only: its ELF interpreter, which becomes the system's dynamic loader
                        (taken from /run/current-system/sw/bin/sh), since the FHS loader that the
@@ -930,6 +933,35 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(var ([\w$]+)=)\d+(?=,([\w$]+)=\d+,[\w$]+=\d+,[\w$]+=\d+;"
 			                   r"function [\w$]+\(([\w$]+)\)\{return Math\.max\(\3,\2-\4\)\})"),
 			        r"\g<1>1/0"),
+			# A reopened chat holds only the messages since the conversation was last compacted, below
+			# the same button, which loads about 200 of the messages above from the saved session per
+			# click. Have the button's component load them by itself, all or none:
+			[
+				# The component keeps the end of the chat in place when it adds messages above; but
+				# if the button is in view, it scrolls up by up to half the chat's height, to show
+				# the end of what it added, and then the chat no longer follows new output. That is
+				# for a click; here, it would move a chat that was just opened away from its end, if
+				# little was said since the compaction. So always keep the end in place.
+				Pattern(re.compile(r"(?<=,)([\w$]+)=([\w$]+)>0\?Math\.max\(0,[\w$]+\.clientHeight/2-\2\):0"
+				                   r"(?=,[\w$]+=[\w$]+\.getBoundingClientRect\(\)\.top\+\1,)"),
+				        r"\1=0"),
+				# Whenever the button is drawn for a place to load from (`before`, the ID of the
+				# message that the older ones come before) that wasn't tried yet, call its click
+				# handler, from the callback ref that replaces the ref of the button's container.
+				# Loading some messages gives the next place, until nothing older is left, and then
+				# the chat leaves the button out. The timeout lets the handler of the load before
+				# finish first, as it is still running when the messages that it loaded are drawn.
+				# When a load fails, the button stays, with upstream's message, for the user to
+				# click.
+				Pattern(re.compile(r"(function [\w$]+\(\{session:[\w$]+,before:([\w$]+),scrollerRef:[\w$]+,endRef:[\w$]+,"
+				                   r"scrolledAwayRef:[\w$]+\}\)\{let )(([\w$]+)=([\w$]+)\(null\),"
+				                   r"(?:(?!function [\w$]+\(\{)[\s\S])*?"
+				                   r'async function ([\w$]+)\(\)\{[\w$]+\(\{before:\2,state:"loading"\}\);'
+				                   r'[^{}]*(?:\{[^{}]*\}[^{}]*)*\}return [\w$]+\("div",\{ref:)\4'
+				                   r"(?=,className:[\w$]+\.olderMessages,)"),
+				        r"\1pccTried=\5(),\3(pccNode)=>{\4.current=pccNode;"
+				        r"if(pccNode&&pccTried.current!==\2)pccTried.current=\2,setTimeout(\6)}"),
+			],
 			# The sign-in to Claude Code doesn't open a browser (see extension.js), so have the
 			# "Continue in browser" screen's fallback label for the URL just say to open it. A
 			# gateway sign-in, which may open a browser, keeps the upstream fallback (shown when the
