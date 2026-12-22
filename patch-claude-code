@@ -151,9 +151,11 @@ EDITOR_FAMILY = "var(--vscode-editor-font-family)"
 # it is not, the chat font is used.
 TEXT_FONT = 'InterDisplay,"Inter Display"'
 # A selector for assistant replies, and one (in an re.subn replacement string, with the markdown
-# component's CSS-module hash as group 2) for the text in them.
+# component's CSS-module hash as group 2) for the text in them, including the summaries that the
+# webview shows in place of some of it (labeled "summary" or "summarized", or without a label),
+# each in an element of its own.
 REPLY      = "[data-testid=assistant-message]"
-REPLY_TEXT = REPLY + r">.root_\2"
+REPLY_TEXT = ":is(" + REPLY + "," + REPLY + r">[class*=narrationSummary_])>.root_\2"
 # CSS declarations that set an element's text (such as text in the editor font) at the x-height of
 # its parent's font, whatever the fonts of the two: in a font-size, ex is the x-height of the
 # parent's font, and font-size-adjust:.5 scales the element's font so that its x-height is half of
@@ -450,19 +452,19 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r"\1color-mix(in srgb,\3,var(--app-primary-foreground) 10%)\4"
 			        r".vscode-dark .userMessage_\2{background-color:#506195;color:hsla(0,0%,100%,.8)}"),
 			# Restyle the text of assistant replies: the markdown component's roots directly inside
-			# an assistant message (thinking, tool output and dialogs render that component inside
-			# other elements), found by the message's test ID, which every supported version has
-			# (unlike its data-assistant-message attribute, which is newer). The component's
-			# CSS-module hash is captured from its inline-code rule. Adjacent paragraphs directly in
-			# one root (so not those in a list item or a quote) are 1em apart instead of .2em: as
-			# far apart as the browser's default margins put a top-level list from the paragraphs
-			# around it. Headings in the text get a font-weight of 600 (as in the stylesheet of VS
-			# Code's markdown preview) instead of the browser's 700, which TEXT_FONT draws in its
-			# SemiBold face; a font with no face between Regular and Bold draws 600 in its Bold
-			# face. Bold text in a heading (such as all of `## **Title**`) gets the heading's
-			# weight, not the 900 of the browser's `bolder`. In dark, non-high-contrast themes, the
-			# text is #bbb (a little dimmer than the #ccc text of VS Code's Dark Modern), unless the
-			# reply failed (and so is in the theme's error color).
+			# an assistant message or a summary in one (thinking, tool output and dialogs render
+			# that component inside other elements), found by the message's test ID, which every
+			# supported version has (unlike its data-assistant-message attribute, which is newer).
+			# The component's CSS-module hash is captured from its inline-code rule. Adjacent
+			# paragraphs directly in one root (so not those in a list item or a quote) are 1em apart
+			# instead of .2em: as far apart as the browser's default margins put a top-level list
+			# from the paragraphs around it. Headings in the text get a font-weight of 600 (as in
+			# the stylesheet of VS Code's markdown preview) instead of the browser's 700, which
+			# TEXT_FONT draws in its SemiBold face; a font with no face between Regular and Bold
+			# draws 600 in its Bold face. Bold text in a heading (such as all of `## **Title**`)
+			# gets the heading's weight, not the 900 of the browser's `bolder`. In dark,
+			# non-high-contrast themes, the text is #bbb (a little dimmer than the #ccc text of VS
+			# Code's Dark Modern), unless the reply failed (and so is in the theme's error color).
 			#
 			# Inline code (code outside a <pre> and with no class attribute; the "★ Insight" header
 			# and footer have one) under the markdown component's root class (which another, smaller
@@ -481,7 +483,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        + REPLY_TEXT + ">p+p{margin-top:1em}"
 			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6){font-weight:600}"
 			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6) strong{font-weight:inherit}"
-			        + ".vscode-dark " + REPLY + r":not([class*=failedReply_])>.root_\2{color:#bbb}"
+			        + ".vscode-dark " + REPLY_TEXT + ":not([class*=failedReply_] *){color:#bbb}"
 			        r".root_\2 code:not([class],pre *,:is([class*=slashCommandResultMessage_],[class*=previewBody_]) *)"
 			        "{color:inherit;background:none;padding:0"
 			        + ";" + PARENT_X_HEIGHT + ";line-height:1}"),
