@@ -13,6 +13,7 @@
   chat instead of staying pinned to the top of the chat.
 - A long chat doesn't drop its older messages, and the messages from before the conversation was
   compacted load without clicks on "Show older messages".
+- A reply's timestamp and its copy and bookmark buttons don't add space above and below the reply.
 - The scrollbars in the extension's webview look like VS Code's own.
 - The input box can grow wide enough (where the panel has the room) for its entire footer to fit
   on one row.
@@ -69,12 +70,13 @@ script changes, with the main things that change in each:
                      - created: the plain logo, spinning
   webview/index.css  - the font size of monospace text, and of chat-font text that some surfaces
                        shrink; Inter Display, ahead of the chat font; the colors of the user's
-                       prompts in the chat; the text of assistant replies; the inline code and
-                       tables of markdown; the underlines of links in markdown; VS Code's scrollbars
-                       instead of Chrome's; tool calls (the weight of their names, wrapped Bash and
-                       PowerShell commands, counts of hidden lines); selectable text in
-                       AskUserQuestion prompts; the background-task indicators; the width of the
-                       input box, of the permission prompts and of the voice call banner
+                       prompts in the chat; the text of assistant replies, and the place of their
+                       timestamps and buttons; the inline code and tables of markdown; the
+                       underlines of links in markdown; VS Code's scrollbars instead of Chrome's;
+                       tool calls (the weight of their names, wrapped Bash and PowerShell commands,
+                       counts of hidden lines); selectable text in AskUserQuestion prompts; the
+                       background-task indicators; the width of the input box, of the permission
+                       prompts and of the voice call banner
   webview/monaco.css - the editor font for code in Monaco's hovers and in its select boxes'
                        dropdowns
   webview/index.js   - the font family of the Monaco diff editors; the model picker's rows; the
@@ -453,6 +455,23 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(\.userMessage_([\w-]+)\{[^}]*?background-color:)([^;}]+)([^}]*\})"),
 			        r"\1color-mix(in srgb,\3,var(--app-primary-foreground) 10%)\4"
 			        r".vscode-dark .userMessage_\2{background-color:#506195;color:hsla(0,0%,100%,.8)}"),
+			# Keep a reply's timestamp and its copy and bookmark buttons from taking up space of
+			# their own, so that a reply with them is as far from the rows around it as one without
+			# them, such as a narration summary (the two alternate in Focus view). The stock rule
+			# gives a reply with a timestamp 16px more padding at the top. Put the timestamp in the
+			# ordinary 8px instead, reaching a little into the row above, except in the first row of
+			# a turn, which has no row above it (and otherwise gets no padding at the top).
+			Pattern(re.compile(r"(\.timelineMessage_[\w-]+)(:has\(>\[data-message-stamp\]\)\{--message-padding-top:24px\})"),
+			        r"\1:first-child\2\1:not(:first-child)>[data-message-stamp]{top:-6px}"),
+			# The buttons (shown on hover, in a box 16px high) stand in for the 8px of padding at the
+			# reply's bottom. Take them out of the flow, replace the stock rule that removes that
+			# padding, and center the buttons on the edge between the reply and the row below it, in
+			# front of that row. They stay at the left, where the row below usually leaves room with
+			# 8px of padding at its top. A fold row of Focus view ("2 tool calls") has no padding,
+			# so above one, the buttons go to the right, where the fold row is empty.
+			Pattern(re.compile(r"(\.message_[\w-]+):has\(>\[data-message-actions\]\)\{padding-bottom:0\}"),
+			        r"\1>[data-message-actions]{position:absolute;z-index:1;bottom:-8px}"
+			        r"\1:has(+[data-testid=focus-fold-row])>[data-message-actions]{right:0}"),
 			# Restyle the text of assistant replies: the markdown component's roots directly inside
 			# an assistant message or a summary in one (thinking, tool output and dialogs render
 			# that component inside other elements), found by the message's test ID, which every
