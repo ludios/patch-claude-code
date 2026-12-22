@@ -671,9 +671,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# otherwise sends /compact. The chat component passes the callback only in the new look
 			# (`...isNewLook()?{onShowContextUsage:open}:void 0`); pass it in both looks.
 			Pattern(re.compile(r"\.\.\.[\w$]+\(\)\?\{(onShowContextUsage:[\w$]+)\}:void 0"), r"\1"),
-			# With that callback, the pie's label for screen readers and the two hints in its tooltip
-			# (for the mouse and for the keyboard) offer to "see usage or compact", but the dialog has
-			# a Compact button only in the new look. Offer only to see usage (in both looks).
+			# With that callback, the pie's label for screen readers and the two hints in its
+			# tooltip (for the mouse and for the keyboard) offer to "see usage or compact", but the
+			# dialog has a Compact button only in the new look. Offer only to see usage (in both
+			# looks).
 			Pattern(re.compile(r"(% context used, see usage) or compact"), r"\1"),
 			Pattern(re.compile(r'("Click to see usage) or compact(\."\s*:\s*"Press Enter to see usage) or compact'),
 			        r"\1\2"),
