@@ -453,23 +453,6 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(\.userMessage_([\w-]+)\{[^}]*?background-color:)([^;}]+)([^}]*\})"),
 			        r"\1color-mix(in srgb,\3,var(--app-primary-foreground) 10%)\4"
 			        r".vscode-dark .userMessage_\2{background-color:#506195;color:hsla(0,0%,100%,.8)}"),
-			# Keep a reply's timestamp and its copy and bookmark buttons from making room for
-			# themselves, so that replies with them are as far from the rows around them as replies
-			# without them (such as summaries, which matters most in Focus view, where the two
-			# alternate). The stock rule gives a reply with a timestamp 16px more padding at the top;
-			# put the timestamp in the ordinary 8px instead, reaching a little into the row above,
-			# except in the first row of a turn, which has no row above (and no ordinary padding).
-			Pattern(re.compile(r"(\.timelineMessage_[\w-]+)(:has\(>\[data-message-stamp\]\)\{--message-padding-top:24px\})"),
-			        r"\1:first-child\2\1:not(:first-child)>[data-message-stamp]{top:-6px}"),
-			# The buttons (16px high, shown on hover) replace the 8px of padding at the reply's
-			# bottom; take them out of the flow, drop the stock rule that removes that padding, and
-			# center them on the edge between the reply and the row below, above that row in
-			# z-order. They stay at the left, where the 8px of padding that the row below usually has
-			# makes the room; a fold row of Focus view ("2 tool calls") has no padding, so above one
-			# they go to the right, where the fold row is empty.
-			Pattern(re.compile(r"(\.message_[\w-]+):has\(>\[data-message-actions\]\)\{padding-bottom:0\}"),
-			        r"\1>[data-message-actions]{position:absolute;z-index:1;bottom:-8px}"
-			        r"\1:has(+[data-testid=focus-fold-row])>[data-message-actions]{right:0}"),
 			# Restyle the text of assistant replies: the markdown component's roots directly inside
 			# an assistant message or a summary in one (thinking, tool output and dialogs render
 			# that component inside other elements), found by the message's test ID, which every
