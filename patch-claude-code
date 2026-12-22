@@ -160,6 +160,9 @@ TEXT_FONT = 'InterDisplay,"Inter Display"'
 # label), each in an element of its own.
 REPLY      = "[data-testid=assistant-message]"
 REPLY_TEXT = ":is(" + REPLY + "," + REPLY + r">[class*=narrationSummary_])>.root_\2"
+# A CSS pseudo-class for the last child of its parent, not counting the "Copy Link" menu, which the
+# webview adds at the end of the markdown component's root while the menu is open.
+LAST_CHILD = ":nth-last-child(1 of :not([data-link-menu]))"
 # CSS declarations that set an element's text (such as text in the editor font) at the x-height of
 # its parent's font, whatever the fonts of the two: in a font-size, ex is the x-height of the
 # parent's font, and font-size-adjust:.5 scales the element's font so that its x-height is half of
@@ -486,16 +489,16 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# from the paragraphs around it. (The upper paragraph's bottom margin makes that gap, as
 			# a top margin on the lower one would do nothing in a summary: the webview makes a
 			# summary's last paragraph inline, so that the summary's label follows on the same line,
-			# and vertical margins don't move inline elements.) The last element of the text gets no
-			# bottom margin (stock: .2em for a paragraph, 1em for a list), as the first one gets no
-			# top margin, so that the row below is equally far from every reply. Headings in the
-			# text get a font-weight of 600 (as in the stylesheet of VS Code's markdown preview)
-			# instead of the browser's 700. TEXT_FONT draws 600 in its SemiBold face; a font that
-			# doesn't have a face between Regular and Bold draws it in its Bold face. Bold text in a
-			# heading (such as all of `## **Title**`) gets the heading's weight, not the 900 of the
-			# browser's `bolder`. In dark, non-high-contrast themes, the text is #bbb (a little
-			# dimmer than the #ccc text of VS Code's Dark Modern), unless the reply failed (and so
-			# is in the theme's error color).
+			# and vertical margins don't move inline elements.) The last element of the text doesn't
+			# get a bottom margin of its own (stock: .2em for a paragraph, 1em for a list), so that
+			# the row below is as far from it as from a summary. Headings in the text get a
+			# font-weight of 600 (as in the stylesheet of VS Code's markdown preview) instead of the
+			# browser's 700. TEXT_FONT draws 600 in its SemiBold face; a font that doesn't have a
+			# face between Regular and Bold draws it in its Bold face. Bold text in a heading (such
+			# as all of `## **Title**`) gets the heading's weight, not the 900 of the browser's
+			# `bolder`. In dark, non-high-contrast themes, the text is #bbb (a little dimmer than
+			# the #ccc text of VS Code's Dark Modern), unless the reply failed (and so is in the
+			# theme's error color).
 			#
 			# Inline code (code outside a <pre> and with no class attribute; the "★ Insight" header
 			# and footer have one) under the markdown component's root class (which another, smaller
@@ -512,7 +515,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(\.root_([\w-]+) code\{[^}]*var\(--app-inline-code-foreground\)[^}]*\})"),
 			        r"\1"
 			        + REPLY_TEXT + ">p:has(+p){margin-bottom:1em}"
-			        + REPLY_TEXT + ">:last-child{margin-bottom:0}"
+			        + REPLY_TEXT + ">" + LAST_CHILD + "{margin-bottom:0}"
 			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6){font-weight:600}"
 			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6) strong{font-weight:inherit}"
 			        + ".vscode-dark " + REPLY_TEXT + ":not([class*=failedReply_] *){color:#bbb}"
@@ -545,7 +548,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r".root_\2 tr>:first-child{border-left-width:0}"
 			        r".root_\2 table>:first-child>tr:first-child>*{border-top-width:0}"
 			        + REPLY_TEXT + " table:not(:first-child){margin-top:1em}"
-			        + REPLY_TEXT + " table:not(:last-child){margin-bottom:1em}"),
+			        + REPLY_TEXT + " table:not(" + LAST_CHILD + "){margin-bottom:1em}"),
 			# VS Code's webview host styles scrollbars with ::-webkit-scrollbar rules (square, 10px
 			# wide, in its scrollbarSlider colors), but also sets scrollbar-color on html, and
 			# Chrome ignores those rules for any element with a scrollbar-color, drawing its own
