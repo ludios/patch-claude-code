@@ -482,14 +482,16 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# from the paragraphs around it. (The upper paragraph's bottom margin makes that gap, as
 			# a top margin on the lower one would do nothing in a summary: the webview makes a
 			# summary's last paragraph inline, so that the summary's label follows on the same line,
-			# and vertical margins don't move inline elements.) Headings in the text get a
-			# font-weight of 600 (as in the stylesheet of VS Code's markdown preview) instead of the
-			# browser's 700. TEXT_FONT draws 600 in its SemiBold face; a font that doesn't have a
-			# face between Regular and Bold draws it in its Bold face. Bold text in a heading (such
-			# as all of `## **Title**`) gets the heading's weight, not the 900 of the browser's
-			# `bolder`. In dark, non-high-contrast themes, the text is #bbb (a little dimmer than
-			# the #ccc text of VS Code's Dark Modern), unless the reply failed (and so is in the
-			# theme's error color).
+			# and vertical margins don't move inline elements.) The last element of the text gets no
+			# bottom margin (stock: .2em for a paragraph, 1em for a list), as the first one gets no
+			# top margin, so that the row below is equally far from every reply. Headings in the
+			# text get a font-weight of 600 (as in the stylesheet of VS Code's markdown preview)
+			# instead of the browser's 700. TEXT_FONT draws 600 in its SemiBold face; a font that
+			# doesn't have a face between Regular and Bold draws it in its Bold face. Bold text in a
+			# heading (such as all of `## **Title**`) gets the heading's weight, not the 900 of the
+			# browser's `bolder`. In dark, non-high-contrast themes, the text is #bbb (a little
+			# dimmer than the #ccc text of VS Code's Dark Modern), unless the reply failed (and so
+			# is in the theme's error color).
 			#
 			# Inline code (code outside a <pre> and with no class attribute; the "★ Insight" header
 			# and footer have one) under the markdown component's root class (which another, smaller
@@ -506,6 +508,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(\.root_([\w-]+) code\{[^}]*var\(--app-inline-code-foreground\)[^}]*\})"),
 			        r"\1"
 			        + REPLY_TEXT + ">p:has(+p){margin-bottom:1em}"
+			        + REPLY_TEXT + ">:last-child{margin-bottom:0}"
 			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6){font-weight:600}"
 			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6) strong{font-weight:inherit}"
 			        + ".vscode-dark " + REPLY_TEXT + ":not([class*=failedReply_] *){color:#bbb}"
