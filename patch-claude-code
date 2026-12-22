@@ -921,6 +921,15 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r"onClick:()=>\g<12>()}),"
 				        r"\8(\2||pccLabel)\9&&!pccLabel\g<10>,label:pccLabel||void 0\g<11>!pccLabel&&"),
 			],
+			# Upstream, a chat that holds more than 600 rows drops older rows, both when it is reopened
+			# and while the conversation goes on. If a prompt or a notice is among the dropped rows, a
+			# "Show older messages" button loads them again; otherwise (when it drops just replies and
+			# tool calls), nothing in the chat tells that they are missing. Never drop any: make the
+			# limit infinite. It is the first of four constants, of which the function right after
+			# them uses the first two.
+			Pattern(re.compile(r"(var ([\w$]+)=)\d+(?=,([\w$]+)=\d+,[\w$]+=\d+,[\w$]+=\d+;"
+			                   r"function [\w$]+\(([\w$]+)\)\{return Math\.max\(\3,\2-\4\)\})"),
+			        r"\g<1>1/0"),
 			# The sign-in to Claude Code doesn't open a browser (see extension.js), so have the
 			# "Continue in browser" screen's fallback label for the URL just say to open it. A
 			# gateway sign-in, which may open a browser, keeps the upstream fallback (shown when the
