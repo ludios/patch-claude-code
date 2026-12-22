@@ -153,9 +153,9 @@ EDITOR_FAMILY = "var(--vscode-editor-font-family)"
 # it is not, the chat font is used.
 TEXT_FONT = 'InterDisplay,"Inter Display"'
 # A selector for assistant replies, and one (in an re.subn replacement string, with the markdown
-# component's CSS-module hash as group 2) for the text in them, including the summaries that the
-# webview shows in place of some of it (labeled "summary" or "summarized", or without a label),
-# each in an element of its own.
+# component's CSS-module hash as group 2) for the text in them, including their narration summaries:
+# thinking blocks that the webview shows as text (labeled "summary" or "summarized", or without a
+# label), each in an element of its own.
 REPLY      = "[data-testid=assistant-message]"
 REPLY_TEXT = ":is(" + REPLY + "," + REPLY + r">[class*=narrationSummary_])>.root_\2"
 # CSS declarations that set an element's text (such as text in the editor font) at the x-height of
@@ -482,12 +482,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# summary's last paragraph inline, so that the summary's label follows on the same line,
 			# and vertical margins don't move inline elements.) Headings in the text get a
 			# font-weight of 600 (as in the stylesheet of VS Code's markdown preview) instead of the
-			# browser's 700, which TEXT_FONT draws in its SemiBold face; a font with no face between
-			# Regular and Bold draws 600 in its Bold face. Bold text in a heading (such as all of
-			# `## **Title**`) gets the heading's weight, not the 900 of the browser's `bolder`. In
-			# dark, non-high-contrast themes, the text is #bbb (a little dimmer than the #ccc text
-			# of VS Code's Dark Modern), unless the reply failed (and so is in the theme's error
-			# color).
+			# browser's 700. TEXT_FONT draws 600 in its SemiBold face; a font that doesn't have a
+			# face between Regular and Bold draws it in its Bold face. Bold text in a heading (such
+			# as all of `## **Title**`) gets the heading's weight, not the 900 of the browser's
+			# `bolder`. In dark, non-high-contrast themes, the text is #bbb (a little dimmer than
+			# the #ccc text of VS Code's Dark Modern), unless the reply failed (and so is in the
+			# theme's error color).
 			#
 			# Inline code (code outside a <pre> and with no class attribute; the "★ Insight" header
 			# and footer have one) under the markdown component's root class (which another, smaller
@@ -497,10 +497,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# text around it instead of the theme's color for preformatted text (yellow in some dark
 			# themes), and the x-height of the text around it (PARENT_X_HEIGHT) instead of the
 			# editor's font size, with a line height of 1, because at the line height of the text
-			# around it, some editor fonts made lines with inline code about 2px taller than the
-			# others. Inline code in markdown that is all set in the monospace font (slash-command
-			# results and AskUserQuestion option previews) keeps its stock look, whose background is
-			# all that sets it apart from the monospace text around it.
+			# around it, some editor fonts made lines with inline code up to about 2px taller than
+			# the others. Inline code in markdown that is all set in the monospace font
+			# (slash-command results and AskUserQuestion option previews) keeps its stock look,
+			# whose background is all that sets it apart from the monospace text around it.
 			Pattern(re.compile(r"(\.root_([\w-]+) code\{[^}]*var\(--app-inline-code-foreground\)[^}]*\})"),
 			        r"\1"
 			        + REPLY_TEXT + ">p:has(+p){margin-bottom:1em}"
@@ -568,10 +568,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# is a single <pre>, in the editor font size at the chat's line height of 1.5) shows
 			# exactly 3 lines of its text, without the fade over a partly cut-off third line. Its
 			# bottom padding becomes a margin, as the top of a fourth line would show in it. Other
-			# cells keep the fade. A cell that the webview marks as a drawing (since 2.1.339; see
-			# the text of assistant replies) has lines 1px shorter than its own line height, so its
-			# 3 lines take less room. The count goes under the cell: as a grid item in the second
-			# column, when the cell's parent is a tool row.
+			# cells keep the fade. A cell that the webview marks as a drawing (since 2.1.339: one
+			# whose text has box-drawing characters) has lines 1px shorter than its own line height,
+			# so that those characters join, and so its 3 lines take less room. The count goes under
+			# the cell: as a grid item in the second column, when the cell's parent is a tool row.
 			Pattern(re.compile(r"(\.toolBodyRowContent_([\w-]+):not\(\.toolBodyRowContent_disableClipping_\2\)\{[^}]*\})"),
 			        r"\1" + counted_cell
 			        + "{mask-image:none;max-height:calc(4.5*" + EDITOR_SIZE + ");padding-bottom:0;margin-bottom:4px}"
