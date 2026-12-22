@@ -85,8 +85,8 @@ script changes, with the main things that change in each:
                        in full); keeping and loading a conversation's older messages; counts of
                        hidden lines in tool calls; copying as markdown (with copy-as-markdown.js,
                        from this script's directory); commit links (with commit-links.js);
-                       selectable text in AskUserQuestion prompts; the background-task indicators (in
-                       the tab icon and the spinner row); the label of the sign-in URL
+                       selectable text in AskUserQuestion prompts; the background-task indicators
+                       (in the tab icon and the spinner row); the label of the sign-in URL
   resources/native-binary/claude
                      - on NixOS only: its ELF interpreter, which becomes the system's dynamic loader
                        (taken from /run/current-system/sw/bin/sh), since the FHS loader that the
@@ -666,15 +666,17 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r'title:`${pccTokens.toLocaleString()} tokens in context`,'
 			        r'children:\2("span",{"data-footer-fixed-width":"",children:pccText},pccText.length)}))'
 			        r'(\3.usageData.value.totalTokens)'),
-			# A click on the footer's context pie opens the "Context usage" dialog (which typing
-			# /context opens too) if the pie gets a callback for that, and otherwise sends /compact at
-			# once. The chat component passes the callback only in the new look
+			# A click on the footer's context pie opens the "Context usage" dialog (which the
+			# /context entry of the command menu opens too) if the pie gets a callback for that, and
+			# otherwise sends /compact. The chat component passes the callback only in the new look
 			# (`...isNewLook()?{onShowContextUsage:open}:void 0`); pass it in both looks.
 			Pattern(re.compile(r"\.\.\.[\w$]+\(\)\?\{(onShowContextUsage:[\w$]+)\}:void 0"), r"\1"),
-			# With that callback, the pie's tooltip and its label for screen readers offer to "see
-			# usage or compact", but the dialog has a Compact button only in the new look (and not
-			# always there). Offer only to see usage.
-			Pattern(re.compile(r"see usage or compact(?=[.`])"), "see usage", sweep=True),
+			# With that callback, the pie's label for screen readers and the two hints in its tooltip
+			# (for the mouse and for the keyboard) offer to "see usage or compact", but the dialog has
+			# a Compact button only in the new look. Offer only to see usage (in both looks).
+			Pattern(re.compile(r"(% context used, see usage) or compact"), r"\1"),
+			Pattern(re.compile(r'("Click to see usage) or compact(\."\s*:\s*"Press Enter to see usage) or compact'),
+			        r"\1\2"),
 			# Upstream writes a live thinking-token estimate of 1,000 or more in thousands with one
 			# decimal ("1.4k tokens"), in a thinking row and in the new look's spinner word (one
 			# function formats both); write every digit instead ("1,423 tokens" in English).
