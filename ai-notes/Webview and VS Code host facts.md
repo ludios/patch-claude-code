@@ -30,6 +30,7 @@ Verified on the extension versions named; re-check after big updates.
 ## Footer and tabs
 
 - The input footer (`data-fit-stage` on `.inputFooter_`) re-fits in stages: 0 = everything; 1 = Agents and remote-control pills shrink to icons; 2 = the model pill moves to its own `.modelPillRow_`. It fits when the item widths plus gaps are at most its width + 1, resets to 0 on resize, and re-fits by itself when pill text changes (a MutationObserver).
+- A click on the context pie shows the "Context usage" dialog, by the user's choice (2026-12-22; the other choice was a pie that ignores clicks). Upstream's old look sends `/compact` at once instead. In the old look, that dialog doesn't have a Compact button, so nothing there compacts by a click.
 - Message timestamps follow the CLI's `timeFormat` setting (in `~/.claude/settings.json`), so 24-hour stamps needed no patch. Check for a built-in setting before writing a patch.
 - The Sessions list opens tabs through `open_in_editor` → `claude-vscode.editor.open` with fullEditor=true, which sets `window.IS_FULL_EDITOR`: editor background instead of the sidebar's, hidden header title and buttons, and no automatic diff for Edit/Write prompts; saved per tab. The patcher makes those ordinary tabs (the user may want more session information in the header later). Reopen Closed Session, "Open in Primary Editor" and vscode:// links still open full-editor tabs.
 

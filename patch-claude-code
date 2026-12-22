@@ -17,6 +17,8 @@
 - The input box can grow wide enough (where the panel has the room) for its entire footer to fit
   on one row.
 - The input footer shows how many tokens are in context.
+- A click on the input footer's context pie shows the context usage instead of compacting the
+  conversation.
 - A thinking row shows every digit of its live token estimate, and once its API message ends,
   the message's first thinking row shows the API's count of the message's thinking tokens.
 - The model picker offers a fixed lineup of models.
@@ -76,13 +78,13 @@ script changes, with the main things that change in each:
   webview/monaco.css - the editor font for code in Monaco's hovers and in its select boxes'
                        dropdowns
   webview/index.js   - the font family of the Monaco diff editors; the model picker's rows; the
-                       tokens-in-context count; the thinking-token count; the user's prompts in the
-                       chat (not pinned, and shown in full); keeping and loading a
-                       conversation's older messages; counts of hidden lines in tool calls; copying
-                       as markdown (with copy-as-markdown.js, from this script's directory); commit
-                       links (with commit-links.js); selectable text in AskUserQuestion prompts; the
-                       background-task indicators (in the tab icon and the spinner row); the label
-                       of the sign-in URL
+                       tokens-in-context count; what a click on the context pie does; the
+                       thinking-token count; the user's prompts in the chat (not pinned, and shown
+                       in full); keeping and loading a conversation's older messages; counts of
+                       hidden lines in tool calls; copying as markdown (with copy-as-markdown.js,
+                       from this script's directory); commit links (with commit-links.js);
+                       selectable text in AskUserQuestion prompts; the background-task indicators (in
+                       the tab icon and the spinner row); the label of the sign-in URL
   resources/native-binary/claude
                      - on NixOS only: its ELF interpreter, which becomes the system's dynamic loader
                        (taken from /run/current-system/sw/bin/sh), since the FHS loader that the
@@ -638,6 +640,15 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r'title:`${pccTokens.toLocaleString()} tokens in context`,'
 			        r'children:\2("span",{"data-footer-fixed-width":"",children:pccText},pccText.length)}))'
 			        r'(\3.usageData.value.totalTokens)'),
+			# A click on the footer's context pie opens the "Context usage" dialog (which typing
+			# /context opens too) if the pie gets a callback for that, and otherwise sends /compact at
+			# once. The chat component passes the callback only in the new look
+			# (`...isNewLook()?{onShowContextUsage:open}:void 0`); pass it in both looks.
+			Pattern(re.compile(r"\.\.\.[\w$]+\(\)\?\{(onShowContextUsage:[\w$]+)\}:void 0"), r"\1"),
+			# With that callback, the pie's tooltip and its label for screen readers offer to "see
+			# usage or compact", but the dialog has a Compact button only in the new look (and not
+			# always there). Offer only to see usage.
+			Pattern(re.compile(r"see usage or compact(?=[.`])"), "see usage", sweep=True),
 			# Upstream writes a live thinking-token estimate of 1,000 or more in thousands with one
 			# decimal ("1.4k tokens"), in a thinking row and in the new look's spinner word (one
 			# function formats both); write every digit instead ("1,423 tokens" in English).
