@@ -933,8 +933,8 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"if\(([\w$]+)\.length<=[\w$]+\)(?=return\{messages:\1,removedIndices:\[\]\};)"),
 			        ""),
 			# A reopened chat lacks most of what came before the conversation was last compacted,
-			# and has the same button, which loads one page (often 200 to 400 messages) per click from
-			# the saved session. Have the button's component load page after page by itself:
+			# and has the same button, which loads one page (often 200 to 400 messages) per click
+			# from the saved session. Have the button's component load page after page by itself:
 			#
 			# Whenever the button is drawn for a new place to load from (`before`, the ID of the
 			# message that the older ones come before), call its click handler, from the callback
