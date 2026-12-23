@@ -26,6 +26,8 @@
 - The command in a Bash (or PowerShell) tool call wraps instead of being cut off at the edge.
 - A tool call's clipped plain-text input or output shows how many lines are hidden instead of
   fading out.
+- In Focus view, a row that stands for folded tool calls ("2 tool calls") also says what each of
+  them does.
 - The text in the question tabs, question, options, and option preview of a pending AskUserQuestion
   prompt can be selected.
 - Copying text from the chat produces markdown, except that copying just code produces just that
@@ -74,19 +76,20 @@ script changes, with the main things that change in each:
                        timestamps and buttons; the inline code and tables of markdown; the
                        underlines of links in markdown; VS Code's scrollbars instead of Chrome's;
                        tool calls (the weight of their names, wrapped Bash and PowerShell commands,
-                       counts of hidden lines); selectable text in AskUserQuestion prompts; the
-                       background-task indicators; the width of the input box, of the permission
-                       prompts and of the voice call banner
+                       counts of hidden lines, the summaries of folded ones); selectable text in
+                       AskUserQuestion prompts; the background-task indicators; the width of the
+                       input box, of the permission prompts and of the voice call banner
   webview/monaco.css - the editor font for code in Monaco's hovers and in its select boxes'
                        dropdowns
   webview/index.js   - the font family of the Monaco diff editors; the model picker's rows; the
                        tokens-in-context count; what a click on the context pie does; the
                        thinking-token count; the user's prompts in the chat (not pinned, and shown
                        in full); keeping and loading a conversation's older messages; counts of
-                       hidden lines in tool calls; copying as markdown (with copy-as-markdown.js,
-                       from this script's directory); commit links (with commit-links.js);
-                       selectable text in AskUserQuestion prompts; the background-task indicators
-                       (in the tab icon and the spinner row); the label of the sign-in URL
+                       hidden lines in tool calls; summaries of the tool calls that Focus view
+                       folds; copying as markdown (with copy-as-markdown.js, from this script's
+                       directory); commit links (with commit-links.js); selectable text in
+                       AskUserQuestion prompts; the background-task indicators (in the tab icon and
+                       the spinner row); the label of the sign-in URL
   resources/native-binary/claude
                      - on NixOS only: its ELF interpreter, which becomes the system's dynamic loader
                        (taken from /run/current-system/sw/bin/sh), since the FHS loader that the
@@ -202,6 +205,29 @@ SELECTABLE_CLICK = (
 	'onClick:(event)=>{let element=event.currentTarget,pressedAt=element.pccPressedAt,selection=getSelection();'
 	'if(event.detail===0||Math.hypot(event.clientX-pressedAt[0],event.clientY-pressedAt[1])<=4'
 	'||selection.isCollapsed||!selection.containsNode(element,!0))handler(event)}}'
+)
+# The parameters and body of a JS function that returns what a tool call does, as one line of text,
+# from the call's tool_use block and the webview's app context: the text of the header that the call
+# has when it is drawn, such as "Read notes.md (lines 1-20)", without the tool's name for a Bash or
+# PowerShell call (which leaves the call's description). If the header has only the tool's name, or
+# can't be made (as from an incomplete input), the function returns the first line of the call's
+# description or else of its command, or if it has neither, the tool's name. HEADER stands for the
+# webview's function that makes the header, a tree of React elements. In that tree, a tool's name is
+# an element with the toolNameText class, which has a margin instead of a space after it; an <a> is
+# a button (Claude in Chrome's "[Show Tab]"), so its text is left out; and the element of a
+# component without children (WebFetch's link) has its text in its url prop.
+CALL_SUMMARY = (
+	'({name,input},context){'
+	'let text=(node)=>{'
+	'if(Array.isArray(node))return node.map(text).join("");'
+	'if(node===null||typeof node!=="object")return typeof node==="boolean"?"":String(node??"");'
+	'if(node.type==="a")return"";'
+	'let{className,children,url}=node.props;'
+	'return text(children??url)+(className?.includes("toolNameText_")?" ":"")},'
+	'summary="";'
+	'try{summary=text(HEADER({name,input},context)).replace(/\\s+/g," ").trim().replace(/^(?:Bash|PowerShell) /,"")}catch{}'
+	'if(summary&&summary!==name)return summary;'
+	'return String(input?.description||input?.command||"").trim().split("\\n",1)[0]||name}'
 )
 # The editor's family variable, read at Monaco-editor construction time in JS.
 MONACO_FONT_FAMILY = (
@@ -464,20 +490,26 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# gives a reply with a timestamp 16px more padding at the top. Put the timestamp in the
 			# ordinary 8px instead, reaching a little into the row above, except in a reply that a
 			# turn starts with (without a prompt above it), whose ordinary padding at the top is 0.
+			# Below one of Focus view's rows for folded steps, whose text can reach the right edge
+			# and doesn't have padding below it, put the timestamp 3px lower, midway between that
+			# text and the reply's.
 			Pattern(re.compile(r"(?<=\})(\.timelineMessage_[\w-]+)(:has\(>\[data-message-stamp\]\)\{--message-padding-top:24px\})"),
-			        r"\1:first-child\2\1:not(:first-child)>[data-message-stamp]{top:-6px}"),
+			        r"\1:first-child\2\1:not(:first-child)>[data-message-stamp]{top:-6px}"
+			        r"[class*=focusFoldRow_]+\1>[data-message-stamp]{top:-3px}"),
 			# The buttons (shown on hover, in a box 16px high) stand in for the 8px of padding at
 			# the reply's bottom. Take them out of the flow, replace the stock rule that removes
 			# that padding, and center the buttons on the edge between the reply and the row below
 			# it, in front of that row. They stay at the left, where the row below usually leaves
 			# room with 8px of padding at its top. Focus view's rows for folded steps ("2 tool
-			# calls", "Collapse") and subagents don't have that padding, so above one of those, the
-			# buttons go to the right, which such a row leaves empty unless the panel is very
-			# narrow. Until the reply is hovered or focused, a click where its buttons would be goes
-			# to what the user sees there, such as the fold row.
+			# calls: ...", "Collapse") and subagents don't have that padding, so above one of those,
+			# the buttons go to the right, which such a row leaves empty if its text is short, and
+			# 3px higher, which fits their icons between the last line of the reply and the first
+			# line of that row, as either can reach the right edge. Until the reply is hovered or
+			# focused, a click where its buttons would be goes to what the user sees there, such as
+			# the fold row.
 			Pattern(re.compile(r"(?<=\})(\.message_[\w-]+):has\(>\[data-message-actions\]\)\{padding-bottom:0\}"),
 			        r"\1>[data-message-actions]{position:absolute;z-index:1;bottom:-8px}"
-			        r"\1:has(+[class*=focusFoldRow_])>[data-message-actions]{right:0}"
+			        r"\1:has(+[class*=focusFoldRow_])>[data-message-actions]{right:0;bottom:-5px}"
 			        r"\1:not(:hover,:focus-within)>[data-message-actions]{pointer-events:none}"),
 			# Restyle the text of assistant replies: the markdown component's roots directly inside
 			# an assistant message or a summary in one (thinking, tool output and dialogs render
@@ -590,6 +622,20 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        + counted_cell + "[data-drawing]{max-height:calc(3lh - 3px)}"
 			        + "[data-pcc-more]::after"
 			        + "{content:attr(data-pcc-more);display:block;grid-column:2;padding:0 4px 4px;color:var(--app-secondary-foreground)}"),
+			# Focus view's row for folded steps ("2 tool calls") gets the summaries of its tool
+			# calls from index.js, in an element marked data-pcc-calls between its label and its
+			# chevron, except while the row is unfolded. Let the text of a row that has them wrap,
+			# with the chevron after the last word, and keep the row's dot at the first line.
+			# (Upstream lays the row out as a flex container, with its dot at the middle of its
+			# height.) The summaries are in the color of the descriptions in the headers of tool
+			# calls; the other declarations for them undo upstream's rule for a span in the row,
+			# which is made for the number of tool calls after "Running Bash…".
+			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
+			        r"\1.focusFoldRow_\2:has(>[data-pcc-calls]){display:block;overflow-wrap:anywhere}"
+			        r".focusFoldRow_\2:has(>[data-pcc-calls]):before{top:.5lh}"
+			        r".focusFoldRow_\2:has(>[data-pcc-calls]) svg{vertical-align:middle}"
+			        r".focusFoldRow_\2 [data-pcc-calls]"
+			        "{opacity:1;margin-left:0;font-weight:inherit;color:var(--app-secondary-foreground)}"),
 			# Pulse the dot of the input footer's Agents pill whenever the pill shows the running
 			# dot (for working agents; in 2.1.348, also for the running background tasks that the
 			# pill counts, except while an agent is waiting for permission or has failed), unless
@@ -780,6 +826,32 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			                   r"let ([\w$]+)=[\w$]+\(null\),[^;]*;return )([\w$]+)"
 			                   r"(\(\(\)=>\{let [\w$]+=\3\.current;.*?\{ref:\3,className:[\w$]+\.toolBodyRowContent)(?=,)"),
 			        r"\1\4(" + count_hidden_lines(r"\3.current") + r",[\2]),\4\5" + '+" pccCounted"'),
+			# In Focus view, the steps between two replies are folded into one row, which says only
+			# how many tool calls are in it (and while one runs, which tool that is). Unless the row
+			# is unfolded, have it also say what each of those calls does (see CALL_SUMMARY and the
+			# data-pcc-calls CSS). The new look, whose rows say more, stays as it is.
+			[
+				# The function that makes a tool call's header from the call's tool_use block and
+				# the app context (in the new look, by another method for one kind of tool). Put
+				# CALL_SUMMARY after it, as pccSummary.
+				Pattern(re.compile(r"function ([\w$]+)\(([\w$]+),([\w$]+)\)\{let ([\w$]+)=[\w$]+\(\2,\3\);"
+				                   r"return (?:[\w$]+\(\)&&\4 instanceof [\w$]+\?\4\.step\(\2\.input\):)?"
+				                   r"\4\.header\(\3,\2\.input\)\}"),
+				        lambda match: match[0] + "function pccSummary" + CALL_SUMMARY.replace("HEADER", match[1])),
+				# The row's component gets the app context as a prop ...
+				Pattern(re.compile(r"(\{fold:[\w$]+,isExpanded:[\w$]+,)"
+				                   r"(?=focusFallbackRef:(?:(?!function )[\s\S])*?onOpenUrl:([\w$]+)\.openURL\})"),
+				        r"\1pccContext:\2,"),
+				# ... and draws the summaries before the chevron, which is the last of its children.
+				# The fold's `calls` are the main thread's; its number of tool calls also counts
+				# those of subagents. A no-break space keeps each bullet at the end of a line.
+				Pattern(re.compile(r"(function [\w$]+\(\{)(fold:([\w$]+),isExpanded:([\w$]+),(?:(?!function )[\s\S])*?"
+				                   r'"data-testid":"focus-fold-row"(?:(?!function )[\s\S])*?)'
+				                   r"(([\w$]+)\(\)\?([\w$]+)\([\w$]+,\{\}\):\4\?)"),
+				        r'\1pccContext,\2!\6()&&!\4&&\3.calls.length>0&&\7("span",{"data-pcc-calls":"",'
+				        r'children:": "+\3.calls.map((call)=>pccSummary(call.content,pccContext)).join("'
+				        "\u00a0• " r'")}),\5'),
+			],
 			# Copying as markdown, all or none: without the third pattern, the first two would only
 			# have the webview's own listener make the copy of every selection.
 			[

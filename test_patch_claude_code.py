@@ -1,11 +1,13 @@
 """Check that patch-claude-code, when interrupted while writing a file,
 leaves no half-written file that a later run would trust, that it applies
 a group of patterns wholly or not at all, that it applies a pattern only
-if its regex matches as many times as expected, and that it does not write
-a JS file with a syntax error."""
+if its regex matches as many times as expected, that it does not write
+a JS file with a syntax error, and that its JS function that summarizes a
+tool call gives the text it should."""
 
 import importlib.machinery
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -221,3 +223,36 @@ def test_original_that_node_does_not_parse_is_not_blamed_on_the_patch(tmp_path: 
 	assert not patcher.patch_file(path, PATTERNS, "commonjs")
 	assert path.read_bytes() == b"export let size=13;\n"
 	assert "node does not parse even the original as commonjs JS" in capsys.readouterr().out
+
+
+def element(children: object = None, **props: object) -> dict[str, object]:
+	"""Return a stand-in for a React element with the given children and
+	other props."""
+	return {"type": "span", "props": {"children": children, **props}}
+
+
+def test_call_summary() -> None:
+	"""Each case is a tool's name, its input, the header that the webview
+	makes for the call (None: making it fails), and the expected summary."""
+	def name(text: str) -> dict[str, object]:
+		return element(text, className="toolNameText_x1")
+	link = {"type": "a", "props": {"children": "[Show Tab]"}}
+	cases = [
+		("Bash",       {"command": "ls"},                      [name("Bash "), element("List  the\nfiles")],            "List the files"),
+		("Bash",       {"command": "\ncd /x; ls\necho"},       [name("Bash "), None],                                    "cd /x; ls"),
+		("Bash",       {},                                     [name("Bash "), None],                                    "Bash"),
+		("Read",       {"file_path": "/a.md"},                 [name("Read "), element(element("a.md")), " (line 1)"],   "Read a.md (line 1)"),
+		("Read",       {},                                     None,                                                     "Read"),
+		("Agent",      {"description": "Review"},              element([name("Agent:"), element("Review")]),             "Agent: Review"),
+		("WebFetch",   {"url": "https://x.org/"},              [name("Web Fetch"), element(element(url="https://x.org/"))], "Web Fetch https://x.org/"),
+		("Monitor",    {"command": "x", "description": "CI"},  name("Monitor"),                                          "CI"),
+		("mcp__chrome", {},                                    [name("Chrome"), link, False, element(["at ", 1])],       "Chrome at 1"),
+	]
+	script = (
+		"let header;function pccHeader(){if(header===null)throw Error();return header}"
+		"function pccSummary" + patcher.CALL_SUMMARY.replace("HEADER", "pccHeader")
+		+ f";console.log(JSON.stringify({json.dumps(cases)}.map(([name,input,made])=>"
+		"{header=made;return pccSummary({name,input},{})})))"
+	)
+	result = subprocess.run(["node", "-e", script], check=True, stdout=subprocess.PIPE, text=True)
+	assert json.loads(result.stdout) == [expected for *_, expected in cases]
