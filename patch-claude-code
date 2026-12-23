@@ -26,8 +26,9 @@
 - The command in a Bash (or PowerShell) tool call wraps instead of being cut off at the edge.
 - A tool call's clipped plain-text input or output shows how many lines are hidden instead of
   fading out.
-- In Focus view, a row that stands for folded tool calls ("2 tool calls") also lists what they do
-  (in the old look, and without the calls that subagents make).
+- In Focus view, a row that stands for folded tool calls ("2 tool calls") also lists what they do,
+  or as many of the latest ones as fit on its line (in the old look, and without the calls that
+  subagents make).
 - The text in the question tabs, question, options, and option preview of a pending AskUserQuestion
   prompt can be selected.
 - Copying text from the chat produces markdown, except that copying just code produces just that
@@ -629,21 +630,19 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        + "{content:attr(data-pcc-more);display:block;grid-column:2;padding:0 4px 4px;color:var(--app-secondary-foreground)}"),
 			# Focus view's row for folded steps ("2 tool calls") gets the summaries of its tool
 			# calls from index.js, in an element marked data-pcc-calls between its label and its
-			# chevron, except while the row is unfolded. Let the text of a row that has them wrap,
-			# with the chevron after the last word, and keep the row's dot at the first line.
-			# (Upstream lays the row out as a flex container, with its dot at the middle of its
-			# height.) The chevron's negative margin makes it take up no width (it is 1em wide, with
-			# a margin of .2em at its left), so that it never wraps onto a line of its own; after a
-			# full line, it reaches into the chat's padding. The summaries are in the color of the
-			# descriptions in the headers of tool calls; the other declarations for them undo
-			# upstream's rule for a span in the row, which is made for the number of tool calls
-			# after "Running Bash…".
+			# chevron, except while the row is unfolded. Keep the row on one line, with a colon
+			# after the label. If the summaries don't fit, cut them off at their left, with an
+			# ellipsis there, so that the latest ones show: they overflow at the left because the
+			# element's direction is right-to-left (the <bdi> in it keeps their text left-to-right).
+			# The summaries are in the color of the descriptions in the headers of tool calls; the
+			# opacity and the font weight undo upstream's rule for a span in the row, which is made
+			# for the number of tool calls after "Running Bash…".
 			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
-			        r"\1.focusFoldRow_\2:has(>[data-pcc-calls]){display:block;overflow-wrap:anywhere}"
-			        r".focusFoldRow_\2:has(>[data-pcc-calls]):before{top:.5lh}"
-			        r".focusFoldRow_\2:has(>[data-pcc-calls]) svg{vertical-align:middle;margin-right:-1.2em}"
-			        r".focusFoldRow_\2 [data-pcc-calls]"
-			        "{opacity:1;margin-left:0;font-weight:inherit;color:var(--app-secondary-foreground)}"),
+			        r"\1.focusFoldRow_\2:has(>[data-pcc-calls]){white-space:nowrap}"
+			        r".focusFoldRow_\2>:has(+[data-pcc-calls])::after{content:':'}"
+			        r".focusFoldRow_\2 [data-pcc-calls]{direction:rtl;min-width:0;overflow:hidden;text-overflow:ellipsis;"
+			        "margin-left:.3em;opacity:1;font-weight:inherit;color:var(--app-secondary-foreground)}"
+			        r".focusFoldRow_\2 [data-pcc-calls]+svg{flex-shrink:0}"),
 			# Pulse the dot of the input footer's Agents pill whenever the pill shows the running
 			# dot (for working agents; in 2.1.348, also for the running background tasks that the
 			# pill counts, except while an agent is waiting for permission or has failed), unless
@@ -852,14 +851,13 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r"\1pccContext:\2,"),
 				# ... and draws the summaries before the chevron, which is the last of its children.
 				# The fold's `calls` are the main thread's; its number of tool calls also counts
-				# those of subagents, among others. The no-break space before each bullet keeps it
-				# from starting a line.
+				# those of subagents, among others.
 				Pattern(re.compile(r"(function [\w$]+\(\{)(fold:([\w$]+),isExpanded:([\w$]+),(?:(?!function )[\s\S])*?"
 				                   r'"data-testid":"focus-fold-row"(?:(?!function )[\s\S])*?)'
 				                   r"(([\w$]+)\(\)\?([\w$]+)\([\w$]+,\{\}\):\4\?)"),
 				        r'\1pccContext,\2!\6()&&!\4&&\3.calls.length>0&&\7("span",{"data-pcc-calls":"",'
-				        r'children:": "+\3.calls.map((call)=>pccSummary(call.content,pccContext)).join("'
-				        "\u00a0• " r'")}),\5'),
+				        r'children:\7("bdi",{dir:"ltr",'
+				        r'children:\3.calls.map((call)=>pccSummary(call.content,pccContext)).join(" • ")})}),\5'),
 			],
 			# Copying as markdown, all or none: without the third pattern, the first two would only
 			# have the webview's own listener make the copy of every selection.
