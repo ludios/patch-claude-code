@@ -637,7 +637,8 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# ellipsis there, so that the latest ones show: they overflow at the left because the
 			# element's direction is right-to-left (the <bdi> in it keeps their text left-to-right).
 			# (overflow:clip, unlike hidden, keeps a search in the page from scrolling to the ones
-			# cut off.)
+			# cut off.) Their color and weight come from the pattern for all the text in these rows,
+			# below.
 			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
 			        r"\1.focusFoldRow_\2:has(>[data-pcc-calls]){white-space:nowrap}"
 			        r".focusFoldRow_\2>:has(+[data-pcc-calls])::after{content:':'}"
@@ -671,19 +672,16 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# calls after "Running Bash…", and the text of subagents' rows) and their chevrons one
 			# color, so that these rows stand out less than the replies: the color of the
 			# descriptions in the headers of tool calls, dimmed as much as upstream dims a row under
-			# the mouse (to an opacity of .8). The rows look the same with the mouse over them.
-			[
-				# The dimming is done by the color, as the label of a row whose steps still run has
-				# an animation that sets its opacity. The row's dot, which has a color of its own,
-				# isn't dimmed. (While a row is pressed, upstream still dims all of it.)
-				Pattern(re.compile(r"(\.focusFoldRow_[\w-]+):hover\{opacity:\.8\}"),
-				        r"\1{color:color-mix(in srgb,var(--app-secondary-foreground) 80%,transparent)}"),
-				# Upstream makes a span in the row (the number of tool calls after "Running Bash…",
-				# a subagent's usage and time, and with this script, the summaries) bold and half
-				# transparent. Make it look like the row's other text instead.
-				Pattern(re.compile(r"(\.focusFoldRow_[\w-]+ span\{)opacity:\.5;(margin-left:\.5em);font-weight:700\}"),
-				        r"\1\2}"),
-			],
+			# the mouse (to an opacity of .8). The dimming is done by the color, as the label of a
+			# row whose steps still run has an animation that sets its opacity. The row's dot, which
+			# has a color of its own, isn't dimmed. Upstream makes the spans in a row (the number of
+			# tool calls, a subagent's usage and time, and with this script, the summaries) bold and
+			# half transparent; make them look like the row's other text. Don't dim a row further
+			# while the mouse is over it, except while it is pressed.
+			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
+			        r"\1.focusFoldRow_\2{color:color-mix(in srgb,var(--app-secondary-foreground) 80%,transparent)}"
+			        r".focusFoldRow_\2>span{opacity:1;font-weight:inherit}"
+			        r".focusFoldRow_\2:hover:not(:active){opacity:1}"),
 			# Pulse the dot of the input footer's Agents pill whenever the pill shows the running
 			# dot (for working agents; in 2.1.348, also for the running background tasks that the
 			# pill counts, except while an agent is waiting for permission or has failed), unless
