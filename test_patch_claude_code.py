@@ -69,7 +69,7 @@ def assert_no_temp_files(directory: Path) -> None:
 	assert not list(directory.glob(f"*{patcher.TEMP_SUFFIX}"))
 
 
-needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="no node to check JS syntax with")
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="no node to check or run JS with")
 
 
 def test_interrupted_backup_write_leaves_no_backup(target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -231,6 +231,7 @@ def element(children: object = None, **props: object) -> dict[str, object]:
 	return {"type": "span", "props": {"children": children, **props}}
 
 
+@needs_node
 def test_call_summary() -> None:
 	"""Each case is a tool's name, its input, the header that the webview
 	makes for the call (None: making it fails), and the expected summary."""
@@ -238,15 +239,18 @@ def test_call_summary() -> None:
 		return element(text, className="toolNameText_x1")
 	link = {"type": "a", "props": {"children": "[Show Tab]"}}
 	cases = [
-		("Bash",       {"command": "ls"},                      [name("Bash "), element("List  the\nfiles")],            "List the files"),
-		("Bash",       {"command": "\ncd /x; ls\necho"},       [name("Bash "), None],                                    "cd /x; ls"),
-		("Bash",       {},                                     [name("Bash "), None],                                    "Bash"),
-		("Read",       {"file_path": "/a.md"},                 [name("Read "), element(element("a.md")), " (line 1)"],   "Read a.md (line 1)"),
-		("Read",       {},                                     None,                                                     "Read"),
-		("Agent",      {"description": "Review"},              element([name("Agent:"), element("Review")]),             "Agent: Review"),
-		("WebFetch",   {"url": "https://x.org/"},              [name("Web Fetch"), element(element(url="https://x.org/"))], "Web Fetch https://x.org/"),
-		("Monitor",    {"command": "x", "description": "CI"},  name("Monitor"),                                          "CI"),
-		("mcp__chrome", {},                                    [name("Chrome"), link, False, element(["at ", 1])],       "Chrome at 1"),
+		("Bash",        {"command": "ls"},                     [name("Bash "), element("List  the\nfiles")],      "List the files"),
+		("PowerShell",  {"command": "ls"},                     [name("PowerShell "), element("List files")],      "List files"),
+		("Bash",        {"command": "\ncd /x; ls\necho"},      [name("Bash "), None],                             "cd /x; ls"),
+		("Bash",        {"command": "ls", "description": " "}, [name("Bash "), None],                             "ls"),
+		("Bash",        {"command": 5, "description": {}},     None,                                              "Bash"),
+		("Read",        {"file_path": "/a.md"},                [name("Read "), element(element("a.md")), " (x)"], "Read a.md (x)"),
+		("Read",        {},                                    None,                                              "Read"),
+		("Agent",       {"description": "Review"},             element([name("Agent:"), element("Review")]),      "Agent: Review"),
+		("WebFetch",    {},                                    [name("Web Fetch"), element(url="https://x.org")], "Web Fetch https://x.org"),
+		("Monitor",     {"command": "x", "description": "CI"}, name("Monitor"),                                   "Monitor: CI"),
+		("mcp__bash__", {},                                    [name("Bash [run]"), None],                        "Bash [run]"),
+		("mcp__chrome", {},                                    [name("Chrome"), link, False, element(["at ", 1])], "Chrome at 1"),
 	]
 	script = (
 		"let header;function pccHeader(){if(header===null)throw Error();return header}"

@@ -19,10 +19,12 @@ Verified on the extension versions named; re-check after big updates.
 
 ## Focus view's fold rows (2.1.354)
 
-- A fold is built from the messages between two replies (`toolCallCount`, `calls`, `progress`, ...). `calls` has the main thread's tool calls only, while `toolCallCount` also counts those of subagents, so a row can say "14 tool calls" and list fewer. Tools whose renderer is `hidden` (ToolSearch) are in neither.
+- A fold is built from the messages between two replies (`toolCallCount`, `calls`, `progress`, ...). `calls` has the main thread's tool calls only, while `toolCallCount` also counts those of subagents (and each file of a Read of several files, and calls in messages that upstream trimmed), so a row can say "14 tool calls" and list fewer. Tools whose renderer is `hidden` (ToolSearch) are in neither.
 - The patcher lists the calls in the old look only; the new look's rows have words of their own ("Ran 4 commands").
-- A summary is the text of the call's drawn header, taken from its React elements without rendering them. On nine real sessions with 43 different tools, all 1,560 summaries agreed with the headers drawn outside Focus view, except Monitor's three (its header is only "Monitor", so the summary is its description). A tool whose header puts its text in a prop other than `children` or `url` would lose that text.
+- A summary is the text of the call's drawn header, taken from its React elements without rendering them. On nine real sessions with 43 different tools, all 1,560 summaries agreed with the headers drawn outside Focus view, except Monitor's three (its header is only "Monitor", so the summary adds its description). A tool whose header puts its text in a prop other than `children` or `url` would lose that text.
 - The list is not limited, by the user's wish that it wrap instead of being truncated: the tallest row in those sessions was 816px high in a panel 900px wide.
+- Every streamed update makes all the summaries again. That took 0.4 ms of 6 ms of main-thread time per update in the saved session with the most tool calls (569 summaries), so they aren't cached.
+- A word joiner (U+2060) before the chevron doesn't keep Chrome from wrapping it onto a line of its own; a negative margin that makes it take up no width does.
 
 ## The VS Code webview host
 

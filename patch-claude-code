@@ -26,8 +26,8 @@
 - The command in a Bash (or PowerShell) tool call wraps instead of being cut off at the edge.
 - A tool call's clipped plain-text input or output shows how many lines are hidden instead of
   fading out.
-- In Focus view, a row that stands for folded tool calls ("2 tool calls") also says what each of
-  them does.
+- In Focus view, a row that stands for folded tool calls ("2 tool calls") also lists what they do
+  (in the old look, and without the calls that subagents make).
 - The text in the question tabs, question, options, and option preview of a pending AskUserQuestion
   prompt can be selected.
 - Copying text from the chat produces markdown, except that copying just code produces just that
@@ -209,25 +209,30 @@ SELECTABLE_CLICK = (
 # The parameters and body of a JS function that returns what a tool call does, as one line of text,
 # from the call's tool_use block and the webview's app context: the text of the header that the call
 # has when it is drawn, such as "Read notes.md (lines 1-20)", without the tool's name for a Bash or
-# PowerShell call (which leaves the call's description). If the header has only the tool's name, or
-# can't be made (as from an incomplete input), the function returns the first line of the call's
-# description or else of its command, or if it has neither, the tool's name. HEADER stands for the
-# webview's function that makes the header, a tree of React elements. In that tree, a tool's name is
-# an element with the toolNameText class, which has a margin instead of a space after it; an <a> is
-# a button (Claude in Chrome's "[Show Tab]"), so its text is left out; and the element of a
-# component without children (WebFetch's link) has its text in its url prop.
+# PowerShell call (which usually leaves the call's description). If the header has only the tool's
+# name, or can't be made (as from an incomplete input), the function returns the first line of the
+# call's description or else of its command, after the tool's name ("Monitor: Watch CI") except for
+# Bash and PowerShell; or if the call has neither, the tool's name.
+#
+# HEADER stands for the webview's function that makes the header, a tree of React elements. In that
+# tree, a tool's name is an element with the toolNameText class, which has a margin instead of a
+# space after it; an <a> is a button (Claude in Chrome's "[Show Tab]"), so its text is left out; and
+# the element of a component without children (WebFetch's link) has its text in its url prop.
 CALL_SUMMARY = (
 	'({name,input},context){'
-	'let text=(node)=>{'
+	'let isShell=name==="Bash"||name==="PowerShell",'
+	'text=(node)=>{'
 	'if(Array.isArray(node))return node.map(text).join("");'
-	'if(node===null||typeof node!=="object")return typeof node==="boolean"?"":String(node??"");'
+	'if(!node?.props)return typeof node==="string"||typeof node==="number"?String(node):"";'
 	'if(node.type==="a")return"";'
 	'let{className,children,url}=node.props;'
 	'return text(children??url)+(className?.includes("toolNameText_")?" ":"")},'
-	'summary="";'
-	'try{summary=text(HEADER({name,input},context)).replace(/\\s+/g," ").trim().replace(/^(?:Bash|PowerShell) /,"")}catch{}'
-	'if(summary&&summary!==name)return summary;'
-	'return String(input?.description||input?.command||"").trim().split("\\n",1)[0]||name}'
+	'header="";'
+	'try{header=text(HEADER({name,input},context)).replace(/\\s+/g," ").trim()}catch{}'
+	'if(header&&header!==name)return isShell?header.replace(name+" ",""):header;'
+	'let line=[input?.description,input?.command].find((value)=>typeof value==="string"&&value.trim())'
+	'?.trim().split("\\n",1)[0];'
+	'return line?isShell?line:`${name}: ${line}`:name}'
 )
 # The editor's family variable, read at Monaco-editor construction time in JS.
 MONACO_FONT_FAMILY = (
@@ -844,7 +849,8 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r"\1pccContext:\2,"),
 				# ... and draws the summaries before the chevron, which is the last of its children.
 				# The fold's `calls` are the main thread's; its number of tool calls also counts
-				# those of subagents. A no-break space keeps each bullet at the end of a line.
+				# those of subagents, among others. The no-break space before each bullet keeps it
+				# from starting a line.
 				Pattern(re.compile(r"(function [\w$]+\(\{)(fold:([\w$]+),isExpanded:([\w$]+),(?:(?!function )[\s\S])*?"
 				                   r'"data-testid":"focus-fold-row"(?:(?!function )[\s\S])*?)'
 				                   r"(([\w$]+)\(\)\?([\w$]+)\([\w$]+,\{\}\):\4\?)"),
