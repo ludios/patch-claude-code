@@ -15,6 +15,7 @@ Verified on the extension versions named; re-check after big updates.
 - An inline element's 2px vertical padding made Chrome draw its text 1 device px below the baseline at 125% and 175%; `padding:0` fixed it.
 - On Linux, Chrome matches the font only as "Inter Display" (fontconfig's name), not as `InterDisplay`.
 - Stock `.root_HASH code{word-break:break-word}` makes inline code's min-content about one character, so tables squeeze columns of it. `overflow-wrap:break-word` doesn't lower min-content, and `word-break:normal` is needed to beat an inherited `break-word`.
+- A word joiner (U+2060) between text and an inline SVG doesn't keep Chrome from wrapping the SVG onto a line of its own; a negative margin that makes the SVG take up no width does.
 - An animated (SMIL) SVG works as a webview panel's tab icon.
 
 ## Focus view's fold rows (2.1.354)
