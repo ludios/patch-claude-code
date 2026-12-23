@@ -662,6 +662,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# top of a line of text, which is behind the dot at font sizes from 9px to 18px.)
 			Pattern(re.compile(r"(\.timelineMessage_[\w-]+:before\{[^}]*?top:calc\(var\(--message-padding-top,8px\) \+ )7px\)"),
 			        r"\1.5lh - 3.5px)"),
+			# Rows that stand for several steps (those of Focus view, and "Explored" elsewhere) do
+			# center their dot, but upstream moves their text and chevron 1px down from there. Take
+			# that out, which also makes the space above such a row's text the same as below it.
+			Pattern(re.compile(r"(\.(?:focusFoldRow|collapsibleToolCallsHeader)_[\w-]+ span,[^{}]* label\{position:relative);top:1px\}"),
+			        r"\1}", sweep=True),
 			# Give all the text in Focus view's rows (the label, the summaries, the number of tool
 			# calls after "Running Bash…", and the text of subagents' rows) and their chevrons one
 			# color, so that these rows stand out less than the replies: the color of the
