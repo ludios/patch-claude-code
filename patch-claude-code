@@ -28,7 +28,8 @@
   fading out.
 - In Focus view, a row that stands for folded tool calls ("2 tool calls") also lists what they do,
   or as many of the latest ones as fit on its line (in the old look, and without the calls that
-  subagents make). The text of such rows is dimmer than the replies.
+  subagents make). The text of such rows is dimmer than the replies. The rows of running subagents
+  are as far from the rows above them as other rows are.
 - The text in the question tabs, question, options, and option preview of a pending AskUserQuestion
   prompt can be selected.
 - Copying text from the chat produces markdown, except that copying just code produces just that
@@ -78,9 +79,9 @@ script changes, with the main things that change in each:
                        underlines of links in markdown; VS Code's scrollbars instead of Chrome's;
                        tool calls (the weight of their names, wrapped Bash and PowerShell commands,
                        counts of hidden lines, the summaries of folded ones); the dimmer text of
-                       Focus view's folded rows; selectable text in AskUserQuestion prompts; the
-                       background-task indicators; the width of the input box, of the permission
-                       prompts and of the voice call banner
+                       Focus view's folded rows, and the space above its subagent rows; selectable
+                       text in AskUserQuestion prompts; the background-task indicators; the width of
+                       the input box, of the permission prompts and of the voice call banner
   webview/monaco.css - the editor font for code in Monaco's hovers and in its select boxes'
                        dropdowns
   webview/index.js   - the font family of the Monaco diff editors; the model picker's rows; the
@@ -647,6 +648,14 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        "margin-left:.3em;opacity:1;font-weight:inherit;"
 			        "color:color-mix(in srgb,var(--app-secondary-foreground) 80%,transparent)}"
 			        r".focusFoldRow_\2 [data-pcc-calls]+svg{flex-shrink:0}"),
+			# Where one such row directly follows another, put 8px between them, which is the space
+			# between such a row and a reply (made by the reply's padding, as these rows don't have
+			# any). This is for running subagents: each has a row of this kind, right below the row
+			# for the steps that started it, or below another subagent's row. Some themes show a line
+			# that connects the rows' dots; extend it over the added space.
+			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
+			        r"\1.focusFoldRow_\2+.focusFoldRow_\2{margin-top:8px}"
+			        r".focusFoldRow_\2+.focusFoldRow_\2:after{top:-8px}"),
 			# Upstream dims Focus view's rows for folded steps under the mouse (to an opacity of
 			# .8). Instead, always dim their text and chevron that much, whether or not the mouse is
 			# over them, so that these rows stand out less than the replies. This is done by the
