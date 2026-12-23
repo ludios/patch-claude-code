@@ -632,13 +632,16 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# chevron, except while the row is unfolded. Let the text of a row that has them wrap,
 			# with the chevron after the last word, and keep the row's dot at the first line.
 			# (Upstream lays the row out as a flex container, with its dot at the middle of its
-			# height.) The summaries are in the color of the descriptions in the headers of tool
-			# calls; the other declarations for them undo upstream's rule for a span in the row,
-			# which is made for the number of tool calls after "Running Bash…".
+			# height.) The chevron's negative margin makes it take up no width (it is 1em wide, with
+			# a margin of .2em at its left), so that it never wraps onto a line of its own; after a
+			# full line, it reaches into the chat's padding. The summaries are in the color of the
+			# descriptions in the headers of tool calls; the other declarations for them undo
+			# upstream's rule for a span in the row, which is made for the number of tool calls
+			# after "Running Bash…".
 			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
 			        r"\1.focusFoldRow_\2:has(>[data-pcc-calls]){display:block;overflow-wrap:anywhere}"
 			        r".focusFoldRow_\2:has(>[data-pcc-calls]):before{top:.5lh}"
-			        r".focusFoldRow_\2:has(>[data-pcc-calls]) svg{vertical-align:middle}"
+			        r".focusFoldRow_\2:has(>[data-pcc-calls]) svg{vertical-align:middle;margin-right:-1.2em}"
 			        r".focusFoldRow_\2 [data-pcc-calls]"
 			        "{opacity:1;margin-left:0;font-weight:inherit;color:var(--app-secondary-foreground)}"),
 			# Pulse the dot of the input footer's Agents pill whenever the pill shows the running
