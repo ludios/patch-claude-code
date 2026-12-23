@@ -672,11 +672,15 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				Pattern(re.compile(r"(\.timelineMessage_[\w-]+\)\):after\{height:)18px\}"),
 				        r"\1calc(var(--message-padding-top,8px) + .5lh)}"),
 			],
-			# Rows that stand for several steps (those of Focus view, and "Explored" elsewhere) do
-			# center their dot, but upstream moves their text and chevron 1px down from there. Take
-			# that out, which also makes the space above such a row's text the same as below it.
-			Pattern(re.compile(r"(\.(?:focusFoldRow|collapsibleToolCallsHeader)_[\w-]+ span,[^{}]* label\{position:relative);top:1px\}"),
-			        r"\1}", sweep=True),
+			# Focus view's rows (for folded steps, "Collapse" and subagents), and the "Explored"
+			# rows elsewhere, do center their dot, but upstream moves their text and chevron 1px
+			# down from there. Take that out, which also makes the space above such a row's text the
+			# same as below it. These rows don't have padding above their text; say so in the
+			# variable that places the ends of the line between the dots (see above), whose fallback
+			# is 8px.
+			*(Pattern(re.compile(r"(\." + row + r"_[\w-]+)( span,\1 svg,\1 label\{position:relative);top:1px\}"),
+			          r"\1\2}\1{--message-padding-top:0px}")
+			  for row in ("focusFoldRow", "collapsibleToolCallsHeader")),
 			# Give all the text in Focus view's rows (the label, the summaries, the number of tool
 			# calls after "Running Bash…", and the text of subagents' rows) and their chevrons one
 			# color, so that these rows stand out less than the replies: the color of the
