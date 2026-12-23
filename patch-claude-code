@@ -14,6 +14,7 @@
 - A long chat doesn't drop its older messages, and the messages from before the conversation was
   compacted load without clicks on "Show older messages".
 - A reply's timestamp and its copy and bookmark buttons don't add space above and below the reply.
+- The dots at the left of the chat's rows are level with the text, whatever the font size.
 - The scrollbars in the extension's webview look like VS Code's own.
 - The input box can grow wide enough (where the panel has the room) for its entire footer to fit
   on one row.
@@ -75,13 +76,14 @@ script changes, with the main things that change in each:
   webview/index.css  - the font size of monospace text, and of chat-font text that some surfaces
                        shrink; Inter Display, ahead of the chat font; the colors of the user's
                        prompts in the chat; the text of assistant replies, and the place of their
-                       timestamps and buttons; the inline code and tables of markdown; the
-                       underlines of links in markdown; VS Code's scrollbars instead of Chrome's;
-                       tool calls (the weight of their names, wrapped Bash and PowerShell commands,
-                       counts of hidden lines, the summaries of folded ones); the dimmer text of
-                       Focus view's folded rows, and the space above its subagent rows; selectable
-                       text in AskUserQuestion prompts; the background-task indicators; the width of
-                       the input box, of the permission prompts and of the voice call banner
+                       timestamps and buttons; the place of the dots beside the chat's rows; the
+                       inline code and tables of markdown; the underlines of links in markdown; VS
+                       Code's scrollbars instead of Chrome's; tool calls (the weight of their names,
+                       wrapped Bash and PowerShell commands, counts of hidden lines, the summaries
+                       of folded ones); the dimmer text of Focus view's folded rows, and the space
+                       above its subagent rows; selectable text in AskUserQuestion prompts; the
+                       background-task indicators; the width of the input box, of the permission
+                       prompts and of the voice call banner
   webview/monaco.css - the editor font for code in Monaco's hovers and in its select boxes'
                        dropdowns
   webview/index.js   - the font family of the Monaco diff editors; the model picker's rows; the
