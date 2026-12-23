@@ -880,7 +880,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				                   r"(([\w$]+)\(\)\?([\w$]+)\([\w$]+,\{\}\):\4\?)"),
 				        r'\1pccContext,\2!\6()&&!\4&&\3.calls.length>0&&\7("span",{"data-pcc-calls":"",'
 				        r'children:\7("bdi",{dir:"ltr",'
-				        r'children:\3.calls.map((call)=>pccSummary(call.content,pccContext)).join(" • ")})}),\5'),
+				        r'children:\3.calls.map((call)=>pccSummary(call.content,pccContext)).join(" ▸ ")})}),\5'),
 			],
 			# Copying as markdown, all or none: without the third pattern, the first two would only
 			# have the webview's own listener make the copy of every selection.
