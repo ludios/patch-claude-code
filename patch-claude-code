@@ -654,6 +654,14 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
 			        r"\1.focusFoldRow_\2:has(+.focusFoldRow_\2){margin-bottom:8px}"
 			        r".focusFoldRow_\2:has(+.focusFoldRow_\2):after{bottom:-8px}"),
+			# The chat draws a dot (7px high) to the left of the first line of each reply and tool
+			# call. Upstream centers it 10.5px below the top of that line, whatever the font size,
+			# which at a chat font size of 15px is visibly higher than the middle of the capitals.
+			# Center it on the line instead, which is where TEXT_FONT has the middle of its capitals.
+			# (The line that some themes show between the dots still starts and ends 10px below the
+			# top of a line of text, which is behind the dot at font sizes from 9px to 18px.)
+			Pattern(re.compile(r"(\.timelineMessage_[\w-]+:before\{[^}]*?top:calc\(var\(--message-padding-top,8px\) \+ )7px\)"),
+			        r"\1.5lh - 3.5px)"),
 			# Give all the text in Focus view's rows (the label, the summaries, the number of tool
 			# calls after "Running Bash…", and the text of subagents' rows) and their chevrons one
 			# color, so that these rows stand out less than the replies: the color of the
