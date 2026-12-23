@@ -634,15 +634,21 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# after the label. If the summaries don't fit, cut them off at their left, with an
 			# ellipsis there, so that the latest ones show: they overflow at the left because the
 			# element's direction is right-to-left (the <bdi> in it keeps their text left-to-right).
-			# The summaries are in the color of the descriptions in the headers of tool calls; the
-			# opacity and the font weight undo upstream's rule for a span in the row, which is made
-			# for the number of tool calls after "Running Bash…".
+			# The summaries are in the color of the descriptions in the headers of tool calls.
+			# Upstream's rule for a span in the row (bold, and dimmer) is made for the number of
+			# tool calls after "Running Bash…", so the summaries override it.
 			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
 			        r"\1.focusFoldRow_\2:has(>[data-pcc-calls]){white-space:nowrap}"
 			        r".focusFoldRow_\2>:has(+[data-pcc-calls])::after{content:':'}"
 			        r".focusFoldRow_\2 [data-pcc-calls]{direction:rtl;min-width:0;overflow:hidden;text-overflow:ellipsis;"
-			        "margin-left:.3em;opacity:1;font-weight:inherit;color:var(--app-secondary-foreground)}"
+			        "margin-left:.3em;font-weight:inherit;color:var(--app-secondary-foreground)}"
 			        r".focusFoldRow_\2 [data-pcc-calls]+svg{flex-shrink:0}"),
+			# Upstream dims Focus view's rows for folded steps under the mouse (to an opacity of
+			# .8). Instead, always dim their text and chevron that much, whether or not the mouse is
+			# over them, so that these rows stand out less than the replies. The dot of such a row,
+			# which shows whether its steps succeeded, isn't dimmed.
+			Pattern(re.compile(r"(\.focusFoldRow_[\w-]+):hover(\{opacity:[\d.]+\})"),
+			        r"\1>:is(label,svg,[data-pcc-calls])\2"),
 			# Pulse the dot of the input footer's Agents pill whenever the pill shows the running
 			# dot (for working agents; in 2.1.348, also for the running background tasks that the
 			# pill counts, except while an agent is waiting for permission or has failed), unless
