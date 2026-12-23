@@ -682,6 +682,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r"\1.focusFoldRow_\2{color:color-mix(in srgb,var(--app-secondary-foreground) 80%,transparent)}"
 			        r".focusFoldRow_\2>span{opacity:1;font-weight:inherit}"
 			        r".focusFoldRow_\2:hover:not(:active){opacity:1}"),
+			# As a running subagent's usage and time then look like the label before them ("Check
+			# the build: Reading Makefile"), put a dot between the two, like those between the
+			# numbers.
+			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
+			        r"\1.focusFoldRow_\2[class*=subagentRow_]>span::before{content:'· '}"),
 			# Pulse the dot of the input footer's Agents pill whenever the pill shows the running
 			# dot (for working agents; in 2.1.348, also for the running background tasks that the
 			# pill counts, except while an agent is waiting for permission or has failed), unless
