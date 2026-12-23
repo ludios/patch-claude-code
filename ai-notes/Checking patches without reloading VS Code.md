@@ -34,5 +34,6 @@
   - Start Chrome with `--host-resolver-rules="MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"`, so that nothing in a transcript is looked up on the network (this doesn't hold behind a proxy).
   - Replies stay blank while the webview waits for a CLI (which could run mods that redraw them). In the test copy of `index.js`, replace `this.engineSurface=this.context.host==="vscode"?` with `this.engineSurface=!1?`.
   - Settings that change the rows go in `state`: `focusViewEnabled`, `showMessageTimestamps`, `bookmarksSupported` and `claudeSettings.effective.timeFormat`. For the labels of narration summaries, set `stampReplayedNarrationHints: true` on the reader object.
+  - For a live turn in that page, take the session that has messages from `window.__pccSessions`, set `busy.value=true`, and feed it frames as in "Session logic" above; its rows are redrawn.
   - To check for overlaps, compare what is painted (`elementFromPoint`, screenshots): the client rects of text also cover the parts that a cell clips.
   - For main-thread cost, send CDP's `Performance.enable`, and compare `TaskDuration` (in seconds, cumulative) of `Performance.getMetrics` before and after a known number of updates; times measured per animation frame hide the cost.
