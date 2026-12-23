@@ -635,14 +635,15 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# after the label. If the summaries don't fit, cut them off at their left, with an
 			# ellipsis there, so that the latest ones show: they overflow at the left because the
 			# element's direction is right-to-left (the <bdi> in it keeps their text left-to-right).
-			# The summaries are in the color of the descriptions in the headers of tool calls, dimmed
-			# like the row's other text (see below). Upstream's rule for a span in the row (bold, and
-			# half transparent) is made for the number of tool calls after "Running Bash…", so the
-			# summaries override it.
+			# (overflow:clip, unlike hidden, keeps a search in the page from scrolling to the ones
+			# cut off.) The summaries are in the color of the descriptions in the headers of tool
+			# calls, dimmed like the row's other text (see below). Upstream's rule for a span in the
+			# row (bold, and half transparent) is made for the number of tool calls after "Running
+			# Bash…", so the summaries override it.
 			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
 			        r"\1.focusFoldRow_\2:has(>[data-pcc-calls]){white-space:nowrap}"
 			        r".focusFoldRow_\2>:has(+[data-pcc-calls])::after{content:':'}"
-			        r".focusFoldRow_\2 [data-pcc-calls]{direction:rtl;min-width:0;overflow:hidden;text-overflow:ellipsis;"
+			        r".focusFoldRow_\2 [data-pcc-calls]{direction:rtl;min-width:0;overflow:clip;text-overflow:ellipsis;"
 			        "margin-left:.3em;opacity:1;font-weight:inherit;"
 			        "color:color-mix(in srgb,var(--app-secondary-foreground) 80%,transparent)}"
 			        r".focusFoldRow_\2 [data-pcc-calls]+svg{flex-shrink:0}"),
