@@ -655,14 +655,23 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
 			        r"\1.focusFoldRow_\2:has(+.focusFoldRow_\2){margin-bottom:8px}"
 			        r".focusFoldRow_\2:has(+.focusFoldRow_\2):after{bottom:-8px}"),
-			# The chat draws a dot (7px high) to the left of the first line of each reply and tool
-			# call. Upstream centers it 10.5px below the top of that line, whatever the font size,
-			# which at a chat font size of 15px is visibly higher than the middle of the capitals.
-			# Center it on the line instead, which is where TEXT_FONT has the middle of its capitals.
-			# (The line that some themes show between the dots still starts and ends 10px below the
-			# top of a line of text, which is behind the dot at font sizes from 9px to 18px.)
-			Pattern(re.compile(r"(\.timelineMessage_[\w-]+:before\{[^}]*?top:calc\(var\(--message-padding-top,8px\) \+ )7px\)"),
-			        r"\1.5lh - 3.5px)"),
+			# The chat draws a dot (7px high) to the left of a row's first line of text. Upstream
+			# centers it 10.5px below the top of that line, whatever the font size, which is the
+			# middle of the line only at a chat font size of 14px; at 15px, the dot is visibly too
+			# high. Center it on a line of the row's font size instead, which is about where
+			# TEXT_FONT has the middle of its capitals. (If a reply starts with a heading in a
+			# larger font, the dot is still higher than the middle of that heading.) Some themes
+			# show a line that connects the dots, from 10px below the top of the first row's text to
+			# 18px below the top of the last row; move both ends to the middle of the dots, so that
+			# they stay behind them.
+			[
+				Pattern(re.compile(r"(\.timelineMessage_[\w-]+:before\{[^}]*?(?<![\w-])top:calc\(var\(--message-padding-top,8px\) \+ )7px\)"),
+				        r"\1.5lh - 3.5px)"),
+				Pattern(re.compile(r"(\.timelineMessage_[\w-]+\):after\{top:calc\(var\(--message-padding-top,8px\) \+ )10px\)"),
+				        r"\1.5lh)"),
+				Pattern(re.compile(r"(\.timelineMessage_[\w-]+\)\):after\{height:)18px\}"),
+				        r"\1calc(var(--message-padding-top,8px) + .5lh)}"),
+			],
 			# Rows that stand for several steps (those of Focus view, and "Explored" elsewhere) do
 			# center their dot, but upstream moves their text and chevron 1px down from there. Take
 			# that out, which also makes the space above such a row's text the same as below it.
