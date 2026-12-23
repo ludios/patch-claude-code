@@ -650,12 +650,14 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r".focusFoldRow_\2 [data-pcc-calls]+svg{flex-shrink:0}"),
 			# Where one such row directly follows another, put 8px between them, which is the space
 			# between such a row and a reply (made by the reply's padding, as these rows don't have
-			# any). This is for running subagents: each has a row of this kind, right below the row
-			# for the steps that started it, or below another subagent's row. Some themes show a line
-			# that connects the rows' dots; extend it over the added space.
+			# any above or below their text). This is for running subagents: each has a row of this
+			# kind, normally below the row for the steps that started it, or below another
+			# subagent's row. Some themes show a line that connects the rows' dots; extend the upper
+			# row's part of it over the added space. (Upstream gives the last row's part a fixed
+			# height, so moving the top of the lower row's part up could detach it from its dot.)
 			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
-			        r"\1.focusFoldRow_\2+.focusFoldRow_\2{margin-top:8px}"
-			        r".focusFoldRow_\2+.focusFoldRow_\2:after{top:-8px}"),
+			        r"\1.focusFoldRow_\2:has(+.focusFoldRow_\2){margin-bottom:8px}"
+			        r".focusFoldRow_\2:has(+.focusFoldRow_\2):after{bottom:-8px}"),
 			# Upstream dims Focus view's rows for folded steps under the mouse (to an opacity of
 			# .8). Instead, always dim their text and chevron that much, whether or not the mouse is
 			# over them, so that these rows stand out less than the replies. This is done by the
