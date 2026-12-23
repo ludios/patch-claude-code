@@ -23,6 +23,7 @@ Verified on the extension versions named; re-check after big updates.
 - The patcher lists the calls in the old look only; the new look's rows have words of their own ("Ran 4 commands").
 - A summary is the text of the call's drawn header, taken from its React elements without rendering them. On nine real sessions with 43 different tools, all 1,560 summaries agreed with the headers drawn outside Focus view, except Monitor's three (its header is only "Monitor", so the summary adds its description). A tool whose header puts its text in a prop other than `children` or `url` would lose that text.
 - The list stays on one line, cut off at its left so that the latest calls show, by the user's choice (2026-12-23). They first asked for a list that wraps, but it was too tall in real chats (rows of 20 to 30 calls took 7 to 9 lines).
+- Text in all fold rows is always as dim as upstream made it on hover, and doesn't change on hover, by the user's choice (2026-12-23). It is dimmed by its color: the pulsing `.runningLabel_` ("Running Bash…", and the labels of subagent rows) has an animation that overrides any opacity set on it.
 - Every streamed update makes all the summaries again. That took 0.4 ms of 6 ms of main-thread time per update in the saved session with the most tool calls (569 summaries), so they aren't cached.
 
 ## The VS Code webview host

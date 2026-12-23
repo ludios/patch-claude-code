@@ -28,7 +28,7 @@
   fading out.
 - In Focus view, a row that stands for folded tool calls ("2 tool calls") also lists what they do,
   or as many of the latest ones as fit on its line (in the old look, and without the calls that
-  subagents make).
+  subagents make). The text of such rows is dimmer than the replies.
 - The text in the question tabs, question, options, and option preview of a pending AskUserQuestion
   prompt can be selected.
 - Copying text from the chat produces markdown, except that copying just code produces just that
@@ -77,9 +77,10 @@ script changes, with the main things that change in each:
                        timestamps and buttons; the inline code and tables of markdown; the
                        underlines of links in markdown; VS Code's scrollbars instead of Chrome's;
                        tool calls (the weight of their names, wrapped Bash and PowerShell commands,
-                       counts of hidden lines, the summaries of folded ones); selectable text in
-                       AskUserQuestion prompts; the background-task indicators; the width of the
-                       input box, of the permission prompts and of the voice call banner
+                       counts of hidden lines, the summaries of folded ones); the dimmer text of
+                       Focus view's folded rows; selectable text in AskUserQuestion prompts; the
+                       background-task indicators; the width of the input box, of the permission
+                       prompts and of the voice call banner
   webview/monaco.css - the editor font for code in Monaco's hovers and in its select boxes'
                        dropdowns
   webview/index.js   - the font family of the Monaco diff editors; the model picker's rows; the
@@ -634,21 +635,25 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# after the label. If the summaries don't fit, cut them off at their left, with an
 			# ellipsis there, so that the latest ones show: they overflow at the left because the
 			# element's direction is right-to-left (the <bdi> in it keeps their text left-to-right).
-			# The summaries are in the color of the descriptions in the headers of tool calls.
-			# Upstream's rule for a span in the row (bold, and dimmer) is made for the number of
-			# tool calls after "Running Bash…", so the summaries override it.
+			# The summaries are in the color of the descriptions in the headers of tool calls, dimmed
+			# like the row's other text (see below). Upstream's rule for a span in the row (bold, and
+			# half transparent) is made for the number of tool calls after "Running Bash…", so the
+			# summaries override it.
 			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
 			        r"\1.focusFoldRow_\2:has(>[data-pcc-calls]){white-space:nowrap}"
 			        r".focusFoldRow_\2>:has(+[data-pcc-calls])::after{content:':'}"
 			        r".focusFoldRow_\2 [data-pcc-calls]{direction:rtl;min-width:0;overflow:hidden;text-overflow:ellipsis;"
-			        "margin-left:.3em;font-weight:inherit;color:var(--app-secondary-foreground)}"
+			        "margin-left:.3em;opacity:1;font-weight:inherit;"
+			        "color:color-mix(in srgb,var(--app-secondary-foreground) 80%,transparent)}"
 			        r".focusFoldRow_\2 [data-pcc-calls]+svg{flex-shrink:0}"),
 			# Upstream dims Focus view's rows for folded steps under the mouse (to an opacity of
 			# .8). Instead, always dim their text and chevron that much, whether or not the mouse is
-			# over them, so that these rows stand out less than the replies. The dot of such a row,
-			# which shows whether its steps succeeded, isn't dimmed.
-			Pattern(re.compile(r"(\.focusFoldRow_[\w-]+):hover(\{opacity:[\d.]+\})"),
-			        r"\1>:is(label,svg,[data-pcc-calls])\2"),
+			# over them, so that these rows stand out less than the replies. This is done by the
+			# color, as the label of a row whose steps still run has an animation that sets its
+			# opacity. The row's dot, which has a color of its own, isn't dimmed. (While a row is
+			# pressed, upstream still dims all of it.)
+			Pattern(re.compile(r"(\.focusFoldRow_[\w-]+):hover\{opacity:\.8\}"),
+			        r"\1{color:color-mix(in srgb,currentColor 80%,transparent)}"),
 			# Pulse the dot of the input footer's Agents pill whenever the pill shows the running
 			# dot (for working agents; in 2.1.348, also for the running background tasks that the
 			# pill counts, except while an agent is waiting for permission or has failed), unless
