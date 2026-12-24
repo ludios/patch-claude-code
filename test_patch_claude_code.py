@@ -2,16 +2,21 @@
 leaves no half-written file that a later run would trust, that it applies
 a group of patterns wholly or not at all, that it applies a pattern only
 if its regex matches as many times as expected, that it does not write
-a JS file with a syntax error, and that its JS function that summarizes a
-tool call gives the text it should."""
+a JS file with a syntax error, that it patches the versions in parallel
+and shows how that goes, and that its JS function that summarizes a tool
+call gives the text it should."""
 
 import importlib.machinery
 import importlib.util
+import io
 import json
+import multiprocessing
 import os
 import re
 import shutil
 import subprocess
+import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -230,6 +235,88 @@ def test_original_that_node_does_not_parse_is_not_blamed_on_the_patch(tmp_path: 
 	problems = patcher.patch_file(path, PATTERNS, "commonjs")
 	assert path.read_bytes() == b"export let size=13;\n"
 	assert len(problems) == 1 and "node does not parse even the original as commonjs JS" in problems[0]
+
+
+def test_versions_are_patched_at_the_same_time(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	barrier = multiprocessing.get_context("fork").Barrier(2)
+	def patch_dir(ext_dir: Path, dir_patterns: dict, interpreter: str | None, report: Callable[[str], None]) -> list[str]:
+		# Raises BrokenBarrierError if the other version isn't being patched.
+		barrier.wait(timeout=20)
+		return []
+	monkeypatch.setattr(patcher, "patch_dir", patch_dir)
+	dirs = [tmp_path / "1", tmp_path / "2"]
+	assert patcher.patch_in_parallel(dirs, {}, None) == {dirs[0]: [], dirs[1]: []}
+
+
+def test_a_version_that_fails_does_not_affect_the_others(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+	def patch_dir(ext_dir: Path, dir_patterns: dict, interpreter: str | None, report: Callable[[str], None]) -> list[str]:
+		report("1/1 index.js")
+		if ext_dir.name == "raises":
+			raise ValueError("bad file")
+		if ext_dir.name == "dies":
+			os._exit(3)
+		return ["index.js: no match"] if ext_dir.name == "misses" else []
+	monkeypatch.setattr(patcher, "patch_dir", patch_dir)
+	names = ["raises", "dies", "misses", "works"]
+	results = patcher.patch_in_parallel([tmp_path / name for name in names], {}, None)
+	problems = {ext_dir.name: found for ext_dir, found in results.items()}
+	assert len(problems["raises"]) == 1 and problems["raises"][0].endswith("ValueError: bad file")
+	assert problems["dies"]   == ["the process that patched this version died with exit code 3"]
+	assert problems["misses"] == ["index.js: no match"]
+	assert problems["works"]  == []
+	# Outside a terminal, only the final statuses are printed.
+	assert sorted(capsys.readouterr().out.splitlines()) == [
+		"dies    NOT fully patched",
+		"misses  NOT fully patched",
+		"raises  NOT fully patched",
+		"works   patched",
+	]
+
+
+def test_status_board_redraws_its_lines_on_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+	class Terminal(io.StringIO):
+		def isatty(self) -> bool:
+			return True
+	terminal = Terminal()
+	monkeypatch.setattr(sys, "stdout", terminal)
+	monkeypatch.setenv("COLUMNS", "12")
+	board = patcher.StatusBoard(["1.9", "1.10"])
+	board.update("1.10", "1/6 index.css", final=False)
+	assert terminal.getvalue() == (
+		"\x1b[K1.9   starti\n\x1b[K1.10  starti\n"
+		"\x1b[2A\x1b[K1.9   starti\n\x1b[K1.10  1/6 in\n"
+	)
+
+
+def test_only_the_newest_version_must_patch_fully(
+	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+	for version in ("2.1.9", "2.1.10", "2.1.11"):
+		(tmp_path / f"anthropic.claude-code-{version}").mkdir()
+	# 2.1.11 stays without a package.json, so 2.1.10 is the newest that VS Code loads.
+	for version in ("2.1.9", "2.1.10"):
+		(tmp_path / f"anthropic.claude-code-{version}" / "package.json").touch()
+	broken = "2.1.9"
+	def patch_dir(ext_dir: Path, dir_patterns: dict, interpreter: str | None, report: Callable[[str], None]) -> list[str]:
+		return ["index.js: no match"] if ext_dir.name.endswith(broken) else []
+	monkeypatch.setattr(patcher, "patch_dir", patch_dir)
+	monkeypatch.setattr(patcher, "EXTENSIONS_ROOT", tmp_path)
+	monkeypatch.setattr(patcher, "nixos_interpreter", lambda: None)
+	monkeypatch.setattr(patcher.shutil, "which", lambda name: name)
+	monkeypatch.setattr(sys, "argv", ["patch-claude-code"])
+
+	patcher.main()
+	output = capsys.readouterr().out
+	assert "without a package.json: 2.1.11\n" in output
+	assert "\n2.1.9:\n  index.js: no match\n" in output
+	assert output.endswith("done: reload the VS Code window\n")
+
+	broken = "2.1.10"
+	with pytest.raises(SystemExit, match=r"FAILED to fully patch the newest version, 2\.1\.10$"):
+		patcher.main()
+	assert "\n2.1.10:\n  index.js: no match\n" in capsys.readouterr().out
 
 
 def element(children: object = None, **props: object) -> dict[str, object]:

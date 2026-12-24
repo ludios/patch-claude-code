@@ -65,6 +65,8 @@ Words in the comments:
 
 import itertools
 import json
+import multiprocessing
+import multiprocessing.connection
 import os
 import re
 import shutil
@@ -72,8 +74,10 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 EXTENSIONS_ROOT = Path.home() / ".vscode-server" / "extensions"
@@ -1159,6 +1163,12 @@ def extension_dirs() -> list[Path]:
 	return dirs
 
 
+def version_name(ext_dir: Path) -> str:
+	"""Return the part of the name of `ext_dir` that differs between versions of the extension, such
+	as "2.1.357-linux-x64"."""
+	return ext_dir.name.removeprefix(EXTENSION_GLOB.removesuffix("*"))
+
+
 def patchelf(*args: str | Path) -> str:
 	"""Run patchelf and return its stripped stdout. If patchelf fails, the exception has its stderr
 	as a note."""
@@ -1323,19 +1333,115 @@ def create_file(path: Path, source: Path, file_patterns: list[Pattern | Group]) 
 	return problems
 
 
-def patch_dir(ext_dir: Path, dir_patterns: dict[str, list[Pattern | Group]], interpreter: str | None) -> Problems:
-	"""Patch the version of the extension in `ext_dir`: apply `dir_patterns` (see patterns), make the
-	CREATED_FILES, and unless `interpreter` is None, make it the native binary's ELF interpreter.
-	Returns the problems."""
-	problems = []
-	for rel, file_patterns in dir_patterns.items():
-		input_type = JS_INPUT_TYPES[rel] if rel.endswith(".js") else None
-		problems += patch_file(ext_dir / rel, file_patterns, input_type)
-	for rel, (source, file_patterns) in CREATED_FILES.items():
-		problems += create_file(ext_dir / rel, ext_dir / source, file_patterns)
+def patch_dir(ext_dir: Path, dir_patterns: dict[str, list[Pattern | Group]], interpreter: str | None,
+              report: Callable[[str], None]) -> Problems:
+	"""Patch the version of the extension in `ext_dir`: apply `dir_patterns` (see patterns), make
+	the CREATED_FILES, and unless `interpreter` is None, make it the native binary's ELF
+	interpreter. Returns the problems.
+
+	Whenever it starts on a file, it calls `report` with the progress, such as
+	"3/6 webview/index.js"."""
+	steps = [
+		(rel, partial(patch_file, ext_dir / rel, file_patterns,
+		              JS_INPUT_TYPES[rel] if rel.endswith(".js") else None))
+		for rel, file_patterns in dir_patterns.items()
+	] + [
+		(rel, partial(create_file, ext_dir / rel, ext_dir / source, file_patterns))
+		for rel, (source, file_patterns) in CREATED_FILES.items()
+	]
 	if interpreter is not None:
-		problems += patch_interpreter(ext_dir / NATIVE_BINARY, interpreter)
+		steps.append((NATIVE_BINARY, partial(patch_interpreter, ext_dir / NATIVE_BINARY, interpreter)))
+	problems = []
+	for number, (rel, step) in enumerate(steps, 1):
+		report(f"{number}/{len(steps)} {rel}")
+		problems += step()
 	return problems
+
+
+class StatusBoard:
+	"""Shows a line for each version, with the version's name and status.
+
+	On a terminal, all the lines are redrawn in place whenever a status changes. Elsewhere, such as
+	in a log file, a version's line is printed once, with its final status."""
+
+	def __init__(self, names: list[str]) -> None:
+		"""`names` are the names of the versions, in the order of their lines."""
+		self.statuses = dict.fromkeys(names, "starting")
+		self.redraws  = sys.stdout.isatty()
+		if self.redraws:
+			self.draw()
+
+	def line(self, name: str) -> str:
+		"""Return the line of the version called `name`."""
+		width = max(map(len, self.statuses))
+		return f"{name:{width}}  {self.statuses[name]}"
+
+	def draw(self) -> None:
+		"""Draw all the lines from the cursor's line on, and leave the cursor below them."""
+		# A line that wraps would take two rows, and update() counts on one.
+		columns = shutil.get_terminal_size().columns
+		print("".join(f"\x1b[K{self.line(name)[:columns]}\n" for name in self.statuses), end="", flush=True)
+
+	def update(self, name: str, status: str, final: bool) -> None:
+		"""Set the status of the version called `name`. `final` says whether it is the last one."""
+		assert name in self.statuses, name
+		self.statuses[name] = status
+		if self.redraws:
+			print(f"\x1b[{len(self.statuses)}A", end="")
+			self.draw()
+		elif final:
+			print(self.line(name), flush=True)
+
+
+def patch_worker(sender: multiprocessing.connection.Connection, ext_dir: Path,
+                 dir_patterns: dict[str, list[Pattern | Group]], interpreter: str | None) -> None:
+	"""Call patch_dir with the other arguments, in a process of its own. Sends its progress (each a
+	str) and then its problems (a list) to `sender`. An exception is sent as a problem."""
+	try:
+		problems = patch_dir(ext_dir, dir_patterns, interpreter, sender.send)
+	except KeyboardInterrupt:
+		# Ctrl-C interrupts the main process too, and one traceback is enough.
+		return
+	except Exception:
+		problems = [traceback.format_exc().rstrip()]
+	sender.send(problems)
+
+
+def patch_in_parallel(ext_dirs: list[Path], dir_patterns: dict[str, list[Pattern | Group]],
+                      interpreter: str | None) -> dict[Path, Problems]:
+	"""Call patch_dir for each of `ext_dirs` at the same time, and show the progress. Returns the
+	problems of each.
+
+	Each gets a process, because most of the time goes to matching regexes, which threads can't do
+	at the same time. The processes are forked, because the lambdas in `dir_patterns` can't be
+	pickled."""
+	context = multiprocessing.get_context("fork")
+	board   = StatusBoard([version_name(ext_dir) for ext_dir in ext_dirs])
+	workers = {}
+	for ext_dir in ext_dirs:
+		receiver, sender = context.Pipe(duplex=False)
+		process = context.Process(target=patch_worker, args=(sender, ext_dir, dir_patterns, interpreter))
+		process.start()
+		# This leaves the worker with the only copy of `sender`, so recv() raises EOFError if the
+		# worker dies.
+		sender.close()
+		workers[receiver] = (process, ext_dir)
+	results = {}
+	while workers:
+		for receiver in multiprocessing.connection.wait(list(workers)):
+			process, ext_dir = workers[receiver]
+			try:
+				message = receiver.recv()
+			except EOFError:
+				process.join()
+				message = [f"the process that patched this version died with exit code {process.exitcode}"]
+			if isinstance(message, str):
+				board.update(version_name(ext_dir), message, final=False)
+			else:
+				board.update(version_name(ext_dir), "NOT fully patched" if message else "patched", final=True)
+				results[ext_dir] = message
+				del workers[receiver]
+	return results
 
 
 def undo_dir(ext_dir: Path) -> None:
@@ -1371,20 +1477,19 @@ def main() -> None:
 			undo_dir(ext_dir)
 		return
 	installed = [ext_dir for ext_dir in dirs if (ext_dir / "package.json").is_file()]
-	leftovers = [ext_dir.name for ext_dir in dirs if ext_dir not in installed]
+	leftovers = [version_name(ext_dir) for ext_dir in dirs if ext_dir not in installed]
 	if leftovers:
 		print(f"skipped, because VS Code doesn't load a directory without a package.json: {', '.join(leftovers)}")
 	if not installed:
 		sys.exit(f"none of the {EXTENSION_GLOB} directories under {EXTENSIONS_ROOT} has a package.json")
-	interpreter = nixos_interpreter()
-	dir_patterns = patterns(mythos)
+	results = patch_in_parallel(installed, patterns(mythos), nixos_interpreter())
 	for ext_dir in installed:
-		problems = patch_dir(ext_dir, dir_patterns, interpreter)
-		print(f"{ext_dir.name}: {'NOT fully patched' if problems else 'patched'}")
-		for problem in problems:
-			print(textwrap.indent(problem, "  "))
-	if problems:
-		sys.exit(f"FAILED to fully patch the newest version, {installed[-1].name}")
+		if results[ext_dir]:
+			print(f"\n{version_name(ext_dir)}:")
+			print(textwrap.indent("\n".join(results[ext_dir]), "  "))
+	newest = installed[-1]
+	if results[newest]:
+		sys.exit(f"\nFAILED to fully patch the newest version, {version_name(newest)}")
 	print("done: reload the VS Code window")
 
 
