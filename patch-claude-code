@@ -84,22 +84,29 @@ from pathlib import Path
 EXTENSIONS_ROOT = Path.home() / ".vscode-server" / "extensions"
 EXTENSION_GLOB  = "anthropic.claude-code-*"
 BACKUP_SUFFIX   = ".orig-font"
+
 # A file's new contents are written under this suffix first, and then renamed over the old file.
 TEMP_SUFFIX     = ".patching"
 NATIVE_BINARY   = "resources/native-binary/claude"
+
 # Any system binary will do; its interpreter is the current glibc's loader.
 NIXOS_LOADER_DONOR = "/run/current-system/sw/bin/sh"
+
 # The tab icon of a chat whose session is running. This script creates it in the extension's
 # resources/.
 RUNNING_ICON = "claude-logo-running.svg"
+
 # A JS function expression that makes copying from the chat give markdown. index.js gets it, along
 # with a call to it.
 COPY_AS_MARKDOWN = Path(__file__).resolve().with_name("copy-as-markdown.js")
+
 # A JS function expression for commit links. In index.js, it makes each commit ID in the chat's
 # markdown a link. In extension.js, it opens the commit. Both files call it with COMMIT_SCHEME.
 COMMIT_LINKS = Path(__file__).resolve().with_name("commit-links.js")
+
 # The scheme of the addresses of the links that COMMIT_LINKS makes.
 COMMIT_SCHEME = "git-commit:"
+
 # {relative path of a JS file that this script patches: how it is loaded, as a value of node's
 # --input-type}. The webview loads index.js by a <script type="module">. VS Code loads extension.js
 # as CommonJS.
@@ -107,12 +114,14 @@ JS_INPUT_TYPES = {"webview/index.js": "module", "extension.js": "commonjs"}
 
 EDITOR_SIZE   = "var(--vscode-editor-font-size,12px)"
 EDITOR_FAMILY = "var(--vscode-editor-font-family)"
+
 # The font of the chat's text, ahead of the chat font. Chrome on Linux recognizes only the name with
 # a space.
 #
 # Inter Display must be installed on the machine that draws the VS Code window, which is the client
 # with Remote SSH. Otherwise, the webview uses the chat font.
 TEXT_FONT = 'InterDisplay,"Inter Display"'
+
 # REPLY selects assistant replies. Every supported version has this test ID, but not the newer
 # attribute data-assistant-message.
 #
@@ -121,25 +130,31 @@ TEXT_FONT = 'InterDisplay,"Inter Display"'
 # markdown component's CSS-module hash.
 REPLY      = "[data-testid=assistant-message]"
 REPLY_TEXT = ":is(" + REPLY + "," + REPLY + r">[class*=narrationSummary_])>.root_\2"
+
 # This pseudo-class matches the last child while ignoring the "Copy Link" menu, which the webview
 # appends to the markdown root while the menu is open.
 LAST_CHILD = ":nth-last-child(1 of :not([data-link-menu]))"
+
 # CSS declarations that give an element the x-height of the text around it, even if the two fonts
 # differ. In font-size, 1ex is the x-height of the parent's font. With font-size-adjust:.5, the
 # element's x-height is half of its own font-size.
 #
 # In a line of text, such an element also needs line-height:1, or it can make the line taller.
 PARENT_X_HEIGHT = "font-size:2ex;font-size-adjust:.5"
+
 # The color of the lines of markdown tables. It mixes 10% of the theme's text color into the input
 # box's border color, so that the lines are a little more visible.
 TABLE_LINE = "color-mix(in srgb,var(--app-input-border),var(--app-primary-foreground) 10%)"
+
 # Upstream's maximum width for the input box, and ours, which grows with the chat font size (840px
 # at 15px) and is never below upstream's.
 STOCK_INPUT_WIDTH = "680px"
 INPUT_WIDTH       = "max(" + STOCK_INPUT_WIDTH + ",calc(56*var(--vscode-chat-font-size,13px)))"
+
 # A CSS condition for browsers that draw scrollbars by ::-webkit-scrollbar rules, such as Chrome
 # (and so VS Code).
 WEBKIT_SCROLLBARS = "@supports selector(::-webkit-scrollbar)"
+
 # A JS function that makes the label of the chat's spinner row from a session's pccTasks, such as "2
 # background tasks: Review commit 6e3d7a7fd892 · Watch CI", or returns false if there are no tasks.
 # It counts every task, but names only those that have a description.
@@ -149,6 +164,7 @@ TASKS_LABEL = (
 	'+pccTasks.filter(Boolean)'
 	'.map((description,index)=>(index>0?" · ":": ")+description).join("")'
 )
+
 # A JS function that lets the user select an element's text without clicking the element. It takes
 # the element's click handler, and returns React props that wrap the handler and add
 # data-pcc-selectable, by which index.css makes the text selectable. For undefined, it returns
@@ -167,6 +183,7 @@ SELECTABLE_CLICK = (
 	'if(event.detail===0||Math.hypot(event.clientX-pressedAt[0],event.clientY-pressedAt[1])<=4'
 	'||selection.isCollapsed||!selection.containsNode(element,!0))handler(event)}}'
 )
+
 # The parameters and body of a JS function that says in one line what a tool call does, such as
 # "Read notes.md (lines 1-20)". The function takes the call's tool_use block and the webview's app
 # context.
@@ -198,6 +215,7 @@ CALL_SUMMARY = (
 	'?.trim().split("\\n",1)[0];'
 	'return line?isShell?line:`${name}: ${line}`:name}'
 )
+
 # An option for a Monaco editor: the editor's font family, read from its CSS variable when the
 # Monaco editor is created.
 MONACO_FONT_FAMILY = (
@@ -208,6 +226,7 @@ MONACO_FONT_FAMILY = (
 
 # The chat font size variable, with or without a fallback value.
 CHAT_SIZE = r"var\(--vscode-chat-font-size(?:,[^)]*)?\)"
+
 # A font-size that upstream gives to text that isn't larger than its usual text. Larger sizes are
 # left alone on purpose: 14px and up, for section titles and decorations, and CHAT_SIZE plus some
 # px.
@@ -215,9 +234,11 @@ SMALL_SIZE = (
 	r"(?:\.\d+em|(?:1[0-3]|[1-9])px|\d{1,2}(?:\.\d+)?%|inherit"
 	r"|" + CHAT_SIZE + r"|calc\(" + CHAT_SIZE + r" - \d+px\))"
 )
+
 # The start of a font-size declaration. It doesn't match the end of a custom property's name, such
 # as --app-monospace-font-size.
 FONT_SIZE = r"(?<![\w-])font-size:"
+
 # The two custom properties the webview's monospace rules take their font-family from.
 MONO_FAMILY = r"var\(--app-(?:monospace-font-family|font-family-mono)\)"
 
@@ -231,8 +252,10 @@ MODEL_LINEUP = [
 	("claude-opus-4-8",  "Opus 4.8"),
 	("claude-opus-4-6",  "Opus 4.6"),
 ]
+
 # The model of a session if the user hasn't set one. The CLI's own default depends on the account.
 DEFAULT_MODEL = "claude-opus-5-5"
+
 # {model ID: ID of its stand-in}. If the CLI leaves out one of these models, models_fixup copies its
 # picker row from the stand-in's. The CLI leaves out Mythos whenever it lacks the server's model
 # list.
