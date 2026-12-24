@@ -173,7 +173,8 @@ def test_pattern_is_applied_only_with_the_expected_number_of_matches() -> None:
 	sweep = patcher.Pattern(re.compile(r"a"), "b", sweep=True)
 	assert patcher.apply_patterns("t.js", "c;",   [once])  == ("c;", ["t.js: no match for /a/"])
 	assert patcher.apply_patterns("t.js", "a;",   [once])  == ("b;", [])
-	assert patcher.apply_patterns("t.js", "a;a;", [once])[0] == "a;a;"
+	text, problems = patcher.apply_patterns("t.js", "a;a;", [once])
+	assert text == "a;a;" and len(problems) == 1
 	assert patcher.apply_patterns("t.js", "c;",   [sweep]) == ("c;", ["t.js: no match for /a/"])
 	assert patcher.apply_patterns("t.js", "a;",   [sweep]) == ("b;", [])
 	assert patcher.apply_patterns("t.js", "a;a;", [sweep]) == ("b;b;", [])
