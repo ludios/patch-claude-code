@@ -24,7 +24,19 @@
 
    Run it outside the extension directory: `deno run -A scope.mjs FILE OFFSET...`.
 4. Also diff the stock CSS rules of each restyled component between the two versions (normalize the 6-character CSS-module hashes first). In 2.1.331, a table restyle silently defeated a patch while every anchor still matched. For the design goal (see "Working in this repo"), also diff the two versions' (selector, font-size) pairs.
-5. After the patcher succeeds, compare the per-pattern match counts (`Nx /regex/` lines) of the old and the new version; a sweep whose count jumps deserves a look.
+5. After the patcher succeeds, compare how often each pattern matches in the old and the new version; a sweep whose count jumps deserves a look. This Python code, run in the repo, prints the patterns whose counts differ between the two newest versions (both must have been patched once):
+
+   ```python
+   import runpy
+   patcher = runpy.run_path("patch-claude-code")
+   dirs = [d for d in patcher["extension_dirs"]() if (d / "package.json").is_file()][-2:]
+   for rel, entries in patcher["patterns"](True).items():
+       texts = [(d / (rel + ".orig-font")).read_text(encoding="utf-8") for d in dirs]
+       for pattern in (p for entry in entries for p in (entry if isinstance(entry, list) else [entry])):
+           texts, counts = zip(*(pattern.regex.subn(pattern.replacement, text) for text in texts))
+           if len(set(counts)) > 1:
+               print(rel, *counts, pattern.regex.pattern)
+   ```
 
 ## Version history of breaks
 
