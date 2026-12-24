@@ -747,7 +747,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			#
 			# The pie's props can hold a spread of an object literal, and the clock can be shown
 			# only in the old look (`isNewLook()?null:clock`).
-			Pattern(re.compile(r"((?<![\w$])([\w$]+)\([\w$]+,\{usedTokens:([\w$]+)\.usageData\.value\.totalTokens,"
+			Pattern(re.compile(r"(([\w$]+)\([\w$]+,\{usedTokens:([\w$]+)\.usageData\.value\.totalTokens,"
 			                   r"(?:[^{}]|\{[^{}]*\})*?buttonClassName:([\w$]+)\.usageButtonV2\}\),"
 			                   r"(?:[\w$]+\(\)\?null:)?\2\([\w$]+,\{session:\3\}\))"),
 			        r'\1,((pccTokens,pccText=`${Math.round(pccTokens/1e3)}k`)=>pccTokens>0&&\2("span",{'
@@ -1102,7 +1102,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# On the "Continue in browser" screen, tell the user to open the URL, because the
 			# sign-in to Claude Code no longer opens a browser (see extension.js). A gateway sign-in
 			# still can, so it keeps the label that the gateway's CLI gives, or else upstream's.
-			Pattern(re.compile(r"((?<![\w$])([\w$]+)\?\.verificationUriLabel\?\?)"
+			Pattern(re.compile(r"(([\w$]+)\?\.verificationUriLabel\?\?)"
 			                   r"(\"If the browser didn't open, or shows a connection error for localhost, visit this URL:\")"),
 			        r'\1(\2?\3:"Open this URL in a browser:")'),
 		],
@@ -1142,7 +1142,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# Choose "running" for a running session that would otherwise get "plain". "pending"
 				# still comes first, for a permission prompt or a question that waits. "done", for
 				# an end that the user hasn't seen, never goes to a running session.
-				Pattern(re.compile(r'((?<![\w$])([\w$]+)\?\.state!=="running"\)return"done";)(?=return"plain")'),
+				Pattern(re.compile(r'(([\w$]+)\?\.state!=="running"\)return"done";)(?=return"plain")'),
 				        r'\1if(\2?.state==="running")return"running";'),
 				# Map the icon name "running" to RUNNING_ICON.
 				Pattern(re.compile(r'\{(?=pending:"claude-logo-pending\.svg")'),
