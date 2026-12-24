@@ -1390,7 +1390,8 @@ def patch_dir(ext_dir: Path, dir_patterns: dict[str, list[Pattern | Group]], int
               report: Callable[[str], None]) -> Problems:
 	"""Patch the version of the extension in `ext_dir`: apply `dir_patterns` (see patterns), make
 	the CREATED_FILES, and unless `interpreter` is None, make it the native binary's ELF
-	interpreter. Returns the problems.
+	interpreter. Returns the problems. An exception is one of them, and the other files are still
+	patched.
 
 	Whenever it starts on a file, it calls `report` with the progress, such as
 	"3/6 webview/index.js"."""
@@ -1407,7 +1408,10 @@ def patch_dir(ext_dir: Path, dir_patterns: dict[str, list[Pattern | Group]], int
 	problems = []
 	for number, (rel, step) in enumerate(steps, 1):
 		report(f"{number}/{len(steps)} {rel}")
-		problems += step()
+		try:
+			problems += step()
+		except Exception:
+			problems.append(f"{rel}: {traceback.format_exc().rstrip()}")
 	return problems
 
 
@@ -1449,15 +1453,12 @@ class StatusBoard:
 def patch_worker(sender: multiprocessing.connection.Connection, ext_dir: Path,
                  dir_patterns: dict[str, list[Pattern | Group]], interpreter: str | None) -> None:
 	"""Call patch_dir with the other arguments, in a process of its own. Sends its progress (each a
-	str) and then its problems (a list) to `sender`. An exception is sent as a problem."""
+	str) and then its problems (a list) to `sender`."""
 	try:
-		problems = patch_dir(ext_dir, dir_patterns, interpreter, sender.send)
+		sender.send(patch_dir(ext_dir, dir_patterns, interpreter, sender.send))
 	except KeyboardInterrupt:
 		# Ctrl-C interrupts the main process too, and one traceback is enough.
-		return
-	except Exception:
-		problems = [traceback.format_exc().rstrip()]
-	sender.send(problems)
+		pass
 
 
 def patch_in_parallel(ext_dirs: list[Path], dir_patterns: dict[str, list[Pattern | Group]],

@@ -248,21 +248,31 @@ def test_versions_are_patched_at_the_same_time(tmp_path: Path, monkeypatch: pyte
 	assert patcher.patch_in_parallel(dirs, {}, None) == {dirs[0]: [], dirs[1]: []}
 
 
+def test_an_exception_in_one_file_does_not_affect_the_others(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	monkeypatch.setattr(patcher, "CREATED_FILES", {})
+	(tmp_path / "bad.css").write_bytes(b"\xff")
+	(tmp_path / "good.css").write_bytes(ORIGINAL)
+	progress = []
+	dir_patterns = {"gone.css": PATTERNS, "bad.css": PATTERNS, "good.css": PATTERNS}
+	missing, exception = patcher.patch_dir(tmp_path, dir_patterns, None, progress.append)
+	assert missing == "gone.css: missing"
+	assert exception.startswith("bad.css: Traceback ") and "UnicodeDecodeError" in exception
+	assert (tmp_path / "good.css").read_bytes() == PATCHED
+	assert progress == ["1/3 gone.css", "2/3 bad.css", "3/3 good.css"]
+
+
 def test_a_version_that_fails_does_not_affect_the_others(
 	tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
 	def patch_dir(ext_dir: Path, dir_patterns: dict, interpreter: str | None, report: Callable[[str], None]) -> list[str]:
 		report("1/1 index.js")
-		if ext_dir.name == "raises":
-			raise ValueError("bad file")
 		if ext_dir.name == "dies":
 			os._exit(3)
 		return ["index.js: no match"] if ext_dir.name == "misses" else []
 	monkeypatch.setattr(patcher, "patch_dir", patch_dir)
-	names = ["raises", "dies", "misses", "works"]
+	names = ["dies", "misses", "works"]
 	results = patcher.patch_in_parallel([tmp_path / name for name in names], {}, None)
 	problems = {ext_dir.name: found for ext_dir, found in results.items()}
-	assert len(problems["raises"]) == 1 and problems["raises"][0].endswith("ValueError: bad file")
 	assert problems["dies"]   == ["the process that patched this version died with exit code 3"]
 	assert problems["misses"] == ["index.js: no match"]
 	assert problems["works"]  == []
@@ -270,7 +280,6 @@ def test_a_version_that_fails_does_not_affect_the_others(
 	assert sorted(capsys.readouterr().out.splitlines()) == [
 		"dies    NOT fully patched",
 		"misses  NOT fully patched",
-		"raises  NOT fully patched",
 		"works   patched",
 	]
 
