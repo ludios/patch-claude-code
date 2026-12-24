@@ -46,6 +46,8 @@ index.css don't reach it, but the changes to the JS do.
 
 How the JS and CSS files are replaced:
 
+- Every installed version is patched. A directory without a package.json is a leftover that VS Code
+  doesn't load, so it is skipped.
 - Every run starts from the original files, which the first run saves with the suffix .orig-font.
 - A pattern that doesn't match anymore is left out with a warning. If that happens in the newest
   installed version, the run fails.
@@ -1349,13 +1351,21 @@ def main() -> None:
 		sys.exit("node is not on the PATH; it is needed to check the syntax of the patched JS files")
 
 	dirs = extension_dirs()
-	interpreter = None if undo else nixos_interpreter()
-	newest_ok = False
-	for ext_dir in dirs:
-		print(f"{ext_dir.name}:")
-		if undo:
+	if undo:
+		for ext_dir in dirs:
+			print(f"{ext_dir.name}:")
 			undo_dir(ext_dir)
-			continue
+		return
+	installed = [ext_dir for ext_dir in dirs if (ext_dir / "package.json").is_file()]
+	leftovers = [ext_dir.name for ext_dir in dirs if ext_dir not in installed]
+	if leftovers:
+		print(f"skipped, because VS Code doesn't load a directory without a package.json: {', '.join(leftovers)}")
+	if not installed:
+		sys.exit(f"none of the {EXTENSION_GLOB} directories under {EXTENSIONS_ROOT} has a package.json")
+	interpreter = nixos_interpreter()
+	newest_ok = False
+	for ext_dir in installed:
+		print(f"{ext_dir.name}:")
 		results = [
 			patch_file(ext_dir / rel, file_patterns, JS_INPUT_TYPES[rel] if rel.endswith(".js") else None)
 			for rel, file_patterns in patterns(mythos).items()
@@ -1365,13 +1375,12 @@ def main() -> None:
 		]
 		if interpreter:
 			results.append(patch_interpreter(ext_dir / NATIVE_BINARY, interpreter))
-		if ext_dir is dirs[-1]:
+		if ext_dir is installed[-1]:
 			newest_ok = all(results)
-	if not undo:
-		if newest_ok:
-			print(f"done: patched {dirs[-1].name}; reload the VS Code window")
-		else:
-			sys.exit(f"FAILED to fully patch the newest version, {dirs[-1].name}")
+	if newest_ok:
+		print(f"done: patched {installed[-1].name}; reload the VS Code window")
+	else:
+		sys.exit(f"FAILED to fully patch the newest version, {installed[-1].name}")
 
 
 if __name__ == "__main__":
