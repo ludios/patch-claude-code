@@ -54,7 +54,7 @@ How the JS and CSS files are replaced:
   newest installed version, the run fails.
 - A patched JS file is written only if node doesn't find a syntax error in it.
 - VS Code loads the changed files. It checks an extension's signature only when it installs the
-  extension, and it compiles a changed extension.js again.
+  extension, and the extension's start.js compiles a changed extension.js again.
 
 Words in the comments:
 
@@ -134,14 +134,14 @@ PARENT_X_HEIGHT = "font-size:2ex;font-size-adjust:.5"
 # box's border color, so that the lines are a little more visible.
 TABLE_LINE = "color-mix(in srgb,var(--app-input-border),var(--app-primary-foreground) 10%)"
 # Upstream's maximum width for the input box, and ours, which grows with the chat font size (840px
-# at 15px) and is never below upstream's
+# at 15px) and is never below upstream's.
 STOCK_INPUT_WIDTH = "680px"
 INPUT_WIDTH       = "max(" + STOCK_INPUT_WIDTH + ",calc(56*var(--vscode-chat-font-size,13px)))"
 # A CSS condition for browsers that draw scrollbars by ::-webkit-scrollbar rules, such as Chrome
-# (and so VS Code)
+# (and so VS Code).
 WEBKIT_SCROLLBARS = "@supports selector(::-webkit-scrollbar)"
 # A JS function that makes the label of the chat's spinner row from a session's pccTasks, such as "2
-# background tasks: Review commit 6e3d7a7fd892 · Watch CI", or returns false if there are no tasks.
+# background tasks: Review commit 6e3d7a7fd892 · Watch CI", or returns false if pccTasks is empty.
 # It counts every task, but names only those that have a description.
 TASKS_LABEL = (
 	'(pccTasks)=>pccTasks.length>0'
@@ -208,8 +208,9 @@ MONACO_FONT_FAMILY = (
 
 # The chat font size variable, with or without a fallback value.
 CHAT_SIZE = r"var\(--vscode-chat-font-size(?:,[^)]*)?\)"
-# A font-size that upstream gives to text no larger than its usual text. Larger sizes are left alone
-# on purpose: 14px and up, for section titles and decorations, and CHAT_SIZE plus some px.
+# A font-size that upstream gives to text that isn't larger than its usual text. Larger sizes are
+# left alone on purpose: 14px and up, for section titles and decorations, and CHAT_SIZE plus some
+# px.
 SMALL_SIZE = (
 	r"(?:\.\d+em|(?:1[0-3]|[1-9])px|\d{1,2}(?:\.\d+)?%|inherit"
 	r"|" + CHAT_SIZE + r"|calc\(" + CHAT_SIZE + r" - \d+px\))"
@@ -230,7 +231,7 @@ MODEL_LINEUP = [
 	("claude-opus-4-8",  "Opus 4.8"),
 	("claude-opus-4-6",  "Opus 4.6"),
 ]
-# The model of a session for which no model is set. The CLI's own default depends on the account.
+# The model of a session if the user hasn't set one. The CLI's own default depends on the account.
 DEFAULT_MODEL = "claude-opus-5-5"
 # {model ID: ID of its stand-in}. If the CLI leaves out one of these models, models_fixup copies its
 # picker row from the stand-in's. The CLI leaves out Mythos whenever it lacks the server's model
@@ -267,8 +268,9 @@ def cli_settings(lineup: list[tuple[str, str]]) -> str:
 
 def models_fixup(lineup: list[tuple[str, str]]) -> str:
 	"""Return a JS function expression that takes the CLI's response to initialize(), and returns it
-	with other model rows: the Default row, a row for each (model ID, label) pair of `lineup` in
-	order, and then any other rows that the CLI added. A lineup row shows only its label.
+	with its model rows replaced by these: the Default row, a row for each (model ID, label) pair of
+	`lineup` in order, and then any other rows that the CLI added. A lineup row shows only its
+	label.
 
 	A lineup row that the CLI left out is copied from its stand-in (see STAND_INS), unless it
 	doesn't have one or the CLI listed the model as unavailable."""
@@ -294,7 +296,8 @@ def count_hidden_lines(cell: str) -> str:
 
 	While the cell hides any lines, the effect keeps data-pcc-more on the cell's parent set to "(N
 	more lines)". The parent is a tool row, or the tool body for Write. Only a cell whose text is a
-	single <pre> is counted, by the line height of that <pre>.
+	single <pre>, at most one wrapper deep, is counted, by the line height of that <pre>. The CSS
+	for pccCounted has the same condition.
 
 	The cleanup removes the attribute only if the cell has left the document. Otherwise, the effect
 	is about to run again for new children, and keeping the attribute stops the count from
@@ -564,8 +567,9 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			#
 			# VS Code's host styles scrollbars with ::-webkit-scrollbar rules, but also sets
 			# scrollbar-color on html, which makes Chrome ignore those rules. Resetting
-			# scrollbar-color to auto turns them on again. Elements that set another scrollbar-color
-			# or scrollbar-width than auto, and their descendants, keep Chrome's scrollbars.
+			# scrollbar-color to auto turns them on again. An element still gets Chrome's scrollbars
+			# if its scrollbar-width isn't auto, or if its scrollbar-color, which it can inherit,
+			# isn't auto.
 			#
 			# The condition lets browsers without ::-webkit-scrollbar, such as Firefox, keep the
 			# theme's scrollbar colors.
@@ -634,8 +638,8 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r".focusFoldRow_\2:has(+.focusFoldRow_\2):after{bottom:-8px}"),
 			# Center the dot beside each row on the row's first line of text, at any chat font size.
 			# Upstream puts the center of the 7px dot 10.5px below the top of the line, which is the
-			# middle only at 14px. If a reply starts with a larger heading, the dot is still too
-			# high.
+			# middle only at 14px. Beside a reply that starts with a larger heading, the dot is too
+			# high even with this patch.
 			#
 			# Some themes draw a line between the dots. Both of its ends move to the centers of
 			# dots, so that the dots cover them.
@@ -659,8 +663,8 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# chevrons the color of the descriptions in tool headers, at 80%.
 			#
 			# The color itself is dimmed, because the label of a running row has an animation that
-			# sets its opacity. The dot keeps its own color. Upstream already dims a row on hover,
-			# which now happens only while the row is pressed.
+			# sets its opacity. The dot keeps its own color. Upstream also dims a row on hover, and
+			# more while it is pressed. Only the second is kept.
 			#
 			# Upstream makes the spans in a row, such as a subagent's usage and time, bold and half
 			# transparent. They now look like the label.
@@ -693,17 +697,18 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        "[data-pcc-tasks]>*>:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
 			        "[data-pcc-tasks]:hover>*>:nth-child(2){text-decoration:underline}"),
 			# Underline markdown links only if VS Code's accessibility.underlineLinks setting is on,
-			# and don't break commit IDs across lines.
+			# and don't break a commit ID across lines unless it is wider than a line.
 			#
 			# VS Code puts that setting in --text-link-decoration, but applies it only to links
 			# directly in a paragraph. Chrome underlines the others that the webview doesn't style,
-			# such as links in tight lists or in bold text. After 1.144, VS Code also underlines
-			# inline code in a link, so the code loses its own decoration.
+			# such as links in tight lists or in bold text. After 1.144, VS Code also gives inline
+			# code in a link an underline of its own. This patch removes it, so that the code shows
+			# only the link's underline.
 			#
 			# Upstream's word-break:break-word lets a table squeeze a column of inline code to one
-			# character per line. With overflow-wrap:break-word, a commit ID (see COMMIT_LINKS)
-			# doesn't make its column narrower, and breaks only if it is wider than the line. Then
-			# it has to, because the markdown hides what overflows it.
+			# character per line. With overflow-wrap:break-word, a column stays wide enough for its
+			# commit IDs (see COMMIT_LINKS). An ID that is wider than a line has to break, because
+			# the markdown hides what overflows it.
 			Pattern(re.compile(r"(\.root_([\w-]+) a code\{[^}]*\})"),
 			        r"\1.root_\2 a{text-decoration:var(--text-link-decoration,none)}"
 			        r".root_\2 a code{text-decoration:none}"
@@ -724,8 +729,9 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# versions.
 			Pattern(re.compile(r'(createDiffEditor\([\w.]+,\{[^;]*?fontSize:[\w$]+\(\))(?=[,}])'),
 			        r"\1," + MONACO_FONT_FAMILY, sweep=True),
-			# Hide the Default row in the model picker. While no model is set, the picker instead
-			# checks the row of the model that Default resolves to, without its [1m] suffix.
+			# Hide the Default row in the model picker. While the user hasn't set a model, the
+			# picker instead checks the row of the model that Default resolves to, without its [1m]
+			# suffix.
 			#
 			# Only the picker loses the row. The rest of the webview needs it to show the current
 			# model's name and effort levels.
@@ -949,9 +955,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# app's own openURL.
 			Pattern(re.compile(r"(?<=fileOpener=\{)(?=open:\(([\w$]+),([\w$]+)\)=>\{let ([\w$]+)=this\.comms\.connection\.value;)"),
 			        "openURL:(url)=>{this.comms.connection.value?.openURL(url)},"),
-			# Have "Copy Link" in a commit link's right-click menu copy just the commit ID. In the
-			# new look, the item is called "Copy link". The function that it calls comes right
-			# before the menu's markup.
+			# Have "Copy Link" in a commit link's right-click menu copy just the commit ID. The
+			# function that it calls comes right before the menu's markup.
+			#
+			# This changes only the webview's own menu. The new look opens VS Code's context menu
+			# instead, whose "Copy Link" still copies the whole address.
 			Pattern(re.compile(r'(function ([\w$]+)\(\)\{navigator\.clipboard\.writeText\()([\w$]+)'
 			                   r'(?=\),[\w$]+\(\)\}return [\w$]+\("div",\{ref:[\w$]+,className:[\w$]+\.contextMenu,'
 			                   r'[^;]*?onClick:\2,children:[^,;]*?"Copy [Ll]ink")'),
@@ -1025,6 +1033,8 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# In the old look, whether a hidden chat gets marked as done still depends only on
 				# its turn, agents and workflows. So a task that never ends, such as a dev server,
 				# can't prevent that mark, but the tab shows it only once the session isn't running.
+				# In the new look, such a task delays the unread mark of a session that isn't the
+				# panel's active one.
 				Pattern(re.compile(r'(\.backgroundTaskIds\.value\.size>0\)return"running";'
 				                   r'return ([\w$]+)\.heldPeerMessages\.value\.length>0\?"waiting_input":)"idle"'),
 				        r'\1\2.pccTasks.value.length>0?"running":"idle"'),
@@ -1041,7 +1051,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# While there is a label:
 				#
 				# - The usual spinner shows it, because the engine surface's spinner doesn't take a
-				#   label. The label is the last prop, so that no other prop can replace it.
+				#   label. The label is the last prop, so that another prop can't replace it.
 				# - A click opens the Agent map, by the handler of the footer's Agents pill. The
 				#   regex takes the first onOpenAgentMap after the row, which has to be in the same
 				#   component.
@@ -1131,7 +1141,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# the extension and the webview get every model list (see models_fixup).
 			#
 			# The statement that reads the response comes right after a finally block that ends with
-			# this.markInitializeWritten(). That block runs only for the first initialize(), but the
+			# this.markInitializeWritten(). That call is only for the first initialize(), but the
 			# statement runs for every one.
 			Pattern(re.compile(r"(?<=this\.markInitializeWritten\(\)\})let ([\w$]+)=\(await ([\w$]+)\)\.response;"),
 			        r"let \1=(" + models_fixup(lineup) + r")((await \2).response);"),
@@ -1266,7 +1276,7 @@ def patch_interpreter(path: Path, interpreter: str) -> Problems:
 
 def write_atomically(path: Path, data: bytes) -> None:
 	"""Make `data` the contents of the file at `path`. An interrupted run or a crash leaves either
-	the old contents (or no file) or all of `data`, never a part of it.
+	what was there before or all of `data`, never a part of it.
 
 	The data goes to a sibling file, which is flushed to disk and then renamed over `path`. The
 	rename is flushed too, so a crash after this returns can't undo it. The new file keeps the
@@ -1297,8 +1307,8 @@ def apply_patterns(name: str, text: str, file_patterns: list[Pattern | Group]) -
 	- A pattern is applied only if its regex matches as many times as the pattern expects (see
 	  Pattern). Otherwise, an extension update has usually changed the code. If there are too many
 	  matches, the problem shows the first few.
-	- Each pattern of a Group works on the result of the ones before it. If one of them isn't
-	  applied, the whole group is left out."""
+	- Each pattern of a Group works on the result of the ones before it that were applied. If one of
+	  them isn't applied, the whole group is left out."""
 	problems = []
 	for entry in file_patterns:
 		group = entry if isinstance(entry, list) else [entry]
