@@ -1543,6 +1543,8 @@ def main() -> None:
 			print(textwrap.indent("\n".join(results[ext_dir]), "  "))
 	newest = installed[-1]
 	if results[newest]:
+		# In a log file, the message on stderr would otherwise come before the problems.
+		sys.stdout.flush()
 		sys.exit(f"\nFAILED to fully patch the newest version, {version_name(newest)}")
 	print("done: reload the VS Code window")
 
