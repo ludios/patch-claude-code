@@ -364,10 +364,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 	copy_as_markdown = COPY_AS_MARKDOWN.read_text(encoding="utf-8")
 	commit_links     = COMMIT_LINKS.read_text(encoding="utf-8")
 	scheme           = js_literal(COMMIT_SCHEME)
+
 	# A selector for the clipped cells of tool rows that say how many lines they hide. In a
 	# replacement that uses it, group 2 must be the tool rows' CSS-module hash.
-	counted_cell     = (r".toolBodyRowContent_\2.pccCounted:not(.toolBodyRowContent_disableClipping_\2)"
-	                    ":has(>pre:only-child,>:only-child>pre:only-child)")
+	counted_cell = (r".toolBodyRowContent_\2.pccCounted:not(.toolBodyRowContent_disableClipping_\2)"
+	                ":has(>pre:only-child,>:only-child>pre:only-child)")
 	return {
 		"webview/index.css": [
 			# Put TEXT_FONT ahead of the chat font in every rule that uses the chat font. Buttons,
@@ -375,18 +376,21 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# miss them.
 			Pattern(re.compile(r"(?<![\w-])font-family:(?=var\(--vscode-chat-font-family\))"),
 			        "font-family:" + TEXT_FONT + ",", sweep=True),
+
 			# Put TEXT_FONT ahead of --mod-font-family too. The webview's JS sets that variable to
 			# the chat font's list with a font for box-drawing characters added. The one rule that
 			# uses it has a pattern of its own, because the sweep above wouldn't warn if that rule
 			# changed.
 			Pattern(re.compile(r"(?<![\w-])font-family:(?=var\(--mod-font-family,var\(--vscode-chat-font-family\)\))"),
 			        "font-family:" + TEXT_FONT + ","),
+
 			# Make form controls inherit the page's font instead of using Chrome's default control
 			# font. Some controls, such as the session list's search box, don't set a font of their
 			# own. Upstream's rules for those that do are more specific than this one, so they still
 			# win.
 			Pattern(re.compile(r"((?<=\})body\{[^}]*font-family:[^}]*\})"),
 			        r"\1input,textarea,select{font-family:inherit}"),
+
 			# Give all fixed-width text in the input footer tabular digits. Upstream does so only
 			# inside the footer's indicators, which leaves out the tokens-in-context count that
 			# index.js adds.
@@ -395,6 +399,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# proportional digits, texts of equal length can differ in width.
 			Pattern(re.compile(r"(span\.indicator_[\w-]+ span\[data-footer-fixed-width\]\{[^}]*\})"),
 			        r"\1[data-footer-fixed-width]{font-variant-numeric:tabular-nums}"),
+
 			# Let the input box grow with the chat font size, so that its footer can fit on one row.
 			#
 			# At upstream's 680px and with a 15px chat font, showing both the tokens-in-context
@@ -407,10 +412,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			[widen_to_input_width("inputContainer"), widen_to_input_width("inputWrapper")],
 			widen_to_input_width("permissionsContainer"),
 			widen_to_input_width("bannerOverCard"),
+
 			# Use the editor's font size for "small monospace" text: branch pills, changed-file
 			# lists and git summaries.
 			Pattern(re.compile(r"--app-monospace-font-size-small:[^;}]+"),
 			        "--app-monospace-font-size-small:" + EDITOR_SIZE, sweep=True),
+
 			# Use the editor's font size wherever a rule pairs a monospace family with a size in
 			# SMALL_SIZE, as for tool input and output, code blocks and permission requests. The two
 			# declarations can come in either order.
@@ -418,12 +425,14 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r"\1font-size:" + EDITOR_SIZE, sweep=True),
 			Pattern(re.compile(FONT_SIZE + SMALL_SIZE + r"(;[^}]*?" + MONO_FAMILY + r")"),
 			        "font-size:" + EDITOR_SIZE + r"\1", sweep=True),
+
 			# Show the read-only "Answered · N questions" review at the normal chat size. Upstream
 			# reuses the question prompt's .95em, .9em and .85em text, which fits the prompt's 1.1em
 			# container but is tiny inside a 1em tool body.
 			Pattern(re.compile(r"(\.reviewBody_([\w-]+)\{[^}]*\})"),
 			        r"\1.reviewBody_\2 :is(.questionTextLarge_\2,.optionLabel_\2,"
 			        r".optionDescription_\2){font-size:1em}"),
+
 			# Let the user select text in a pending AskUserQuestion prompt. The webview turns
 			# selection off at its root, and on again only in some parts, such as the chat's
 			# messages.
@@ -437,10 +446,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# instead of being clicked by a drag that selects their text.
 			Pattern(re.compile(r"(\.reviewBody_([\w-]+)\{[^}]*\})"),
 			        r"\1:is(.questionHeader_\2,.previewPane_\2,[data-pcc-selectable]){user-select:text}"),
+
 			# Show the line below a tool header at the normal chat size. Upstream shrinks it ("Added
 			# N lines", "Edit failed", ...) to .85em.
 			Pattern(re.compile(r"(\.secondaryLine_[\w-]+\{[^}]*?)" + FONT_SIZE + r"[^;}]+"),
 			        r"\1font-size:1em"),
+
 			# Give the monospace text after a tool's name, such as a path or a URL, the x-height of
 			# the text around it. The sweep above sets it to the editor's font size, which can look
 			# small beside the tool's name.
@@ -451,15 +462,18 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# height of 1 cuts off the descenders of some fonts, such as FreeMono.
 			Pattern(re.compile(r"(\.toolNameTextSecondary_([\w-]+)\{[^}]*?)" + FONT_SIZE + r"[^;}]+([^}]*\})"),
 			        r"\1" + PARENT_X_HEIGHT + r"\3.toolSummary_\2 .toolNameTextSecondary_\2{line-height:1}"),
+
 			# Show the "[Show Tab]" link in Claude in Chrome's tool headers at the normal chat size.
 			# Upstream shrinks it to .8em.
 			Pattern(re.compile(r"(\.tabLink_[\w-]+\{[^}]*?)" + FONT_SIZE + r"[^;}]+"),
 			        r"\1font-size:1em"),
+
 			# Make the tool names in tool headers medium instead of bold, so that they stand out
 			# less. A few other labels share their class, such as "Advisor". A font without a Medium
 			# face draws a weight of 500 in its Regular face, even if it has a SemiBold one.
 			Pattern(re.compile(r"(\.toolNameText_[\w-]+\{[^}]*?(?<![\w-])font-weight:)[^;}]+"),
 			        r"\g<1>500"),
+
 			# Make the user's prompts easy to spot among the replies. Upstream gives them the input
 			# box's background.
 			#
@@ -469,6 +483,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(\.userMessage_([\w-]+)\{[^}]*?background-color:)([^;}]+)([^}]*\})"),
 			        r"\1color-mix(in srgb,\3,var(--app-primary-foreground) 10%)\4"
 			        r".vscode-dark .userMessage_\2{background-color:#506195;color:hsla(0,0%,100%,.8)}"),
+
 			# Keep a reply's timestamp from adding space above the reply, so that the reply is as
 			# far from the row above as a narration summary, which doesn't have a timestamp. The two
 			# alternate in Focus view.
@@ -483,6 +498,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(?<=\})(\.timelineMessage_[\w-]+)(:has\(>\[data-message-stamp\]\)\{--message-padding-top:24px\})"),
 			        r"\1:first-child\2\1:not(:first-child)>[data-message-stamp]{top:-6px}"
 			        r"[class*=focusFoldRow_]+\1>[data-message-stamp]{top:-4px}"),
+
 			# Keep a reply's copy and bookmark buttons from adding space below the reply. Upstream
 			# replaces the reply's 8px of padding with a box of buttons 16px high, which shows on
 			# hover.
@@ -501,6 +517,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r"\1>[data-message-actions]{position:absolute;z-index:1;bottom:-8px}"
 			        r"\1:has(+[class*=focusFoldRow_])>[data-message-actions]{right:0;bottom:-4px}"
 			        r"\1:not(:hover,:focus-within)>[data-message-actions]{pointer-events:none}"),
+
 			# Restyle the text of replies, and match inline code to the text around it in all of the
 			# chat's markdown.
 			#
@@ -541,6 +558,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r".root_\2 code:not([class],pre *,:is([class*=slashCommandResultMessage_],[class*=previewBody_]) *)"
 			        "{color:inherit;background:none;padding:0"
 			        + ";" + PARENT_X_HEIGHT + ";line-height:1}"),
+
 			# Make markdown tables less cramped, with rounded corners and slightly clearer lines.
 			#
 			# Cells are aligned by the baselines of their first lines. The browser centers them
@@ -562,6 +580,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r".root_\2 table>:first-child>tr:first-child>*{border-top-width:0}"
 			        + REPLY_TEXT + " table:not(:first-child){margin-top:1em}"
 			        + REPLY_TEXT + " table:not(" + LAST_CHILD + "){margin-bottom:1em}"),
+
 			# Show VS Code's scrollbars in the webview, not Chrome's, and make vertical ones as wide
 			# as the editor's (14px).
 			#
@@ -575,6 +594,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# theme's scrollbar colors.
 			Pattern(re.compile(r"\Z"),
 			        WEBKIT_SCROLLBARS + "{html{scrollbar-color:auto}::-webkit-scrollbar{width:14px}}"),
+
 			# Keep the fade at the chat's bottom edge off the chat's scrollbar. The fade is the
 			# background of an overlay that also covers the scrollbar.
 			#
@@ -589,10 +609,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(\.messageGradient_([\w-]+)\{[^}]*\})"),
 			        r"\1" + WEBKIT_SCROLLBARS
 			        + r"{.messageGradient_\2{overflow-y:scroll;background-attachment:local!important}}"),
+
 			# Wrap long commands in the IN row of Bash and PowerShell tool calls. Bash's renderer
 			# draws both, and still clips the height of the cell.
 			Pattern(re.compile(r"(\.inputRow_([\w-]+)\{[^}]*\})"),
 			        r"\1.inputRow_\2 pre{white-space:pre-wrap}"),
+
 			# Show exactly 3 lines of a clipped tool cell, with the number of hidden lines below
 			# them, instead of a fade over a partly cut-off third line. This is only for cells that
 			# index.js marks as pccCounted and whose text is a single <pre>. Other cells keep the
@@ -613,6 +635,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        + counted_cell + "[data-drawing]{max-height:calc(3lh - 3px)}"
 			        + "[data-pcc-more]::after"
 			        + "{content:attr(data-pcc-more);display:block;grid-column:2;padding:0 4px 4px;color:var(--app-secondary-foreground)}"),
+
 			# Keep a fold row on one line, with the latest summaries of its tool calls visible.
 			# index.js adds the summaries between the row's label and its chevron, in an element
 			# marked data-pcc-calls.
@@ -626,6 +649,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r".focusFoldRow_\2 [data-pcc-calls]{direction:rtl;min-width:0;overflow:clip;text-overflow:ellipsis;"
 			        "margin-left:.3em}"
 			        r".focusFoldRow_\2 [data-pcc-calls]+svg{flex-shrink:0}"),
+
 			# Put 8px between adjacent fold rows, the same gap that a reply's padding makes. Fold
 			# rows don't have padding above or below their text. This is mainly for running
 			# subagents, whose rows follow the row of the steps that started them.
@@ -636,6 +660,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
 			        r"\1.focusFoldRow_\2:has(+.focusFoldRow_\2){margin-bottom:8px}"
 			        r".focusFoldRow_\2:has(+.focusFoldRow_\2):after{bottom:-8px}"),
+
 			# Center the dot beside each row on the row's first line of text, at any chat font size.
 			# Upstream puts the center of the 7px dot 10.5px below the top of the line, which is the
 			# middle only at 14px. Beside a reply that starts with a larger heading, the dot is too
@@ -651,6 +676,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				Pattern(re.compile(r"(\.timelineMessage_[\w-]+\)\):after\{height:)18px\}"),
 				        r"\1calc(var(--message-padding-top,8px) + .5lh)}"),
 			],
+
 			# Align the text and chevrons of fold rows and "Explored" rows with their dots. Upstream
 			# centers these dots, but then moves the text and chevrons 1px down.
 			#
@@ -659,6 +685,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			*(Pattern(re.compile(r"(\." + row + r"_[\w-]+)( span,\1 svg,\1 label\{position:relative);top:1px\}"),
 			          r"\1\2}\1{--message-padding-top:0px}")
 			  for row in ("focusFoldRow", "collapsibleToolCallsHeader")),
+
 			# Make fold rows stand out less than the replies: give all of their text and their
 			# chevrons the color of the descriptions in tool headers, at 80%.
 			#
@@ -672,10 +699,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r"\1.focusFoldRow_\2{color:color-mix(in srgb,var(--app-secondary-foreground) 80%,transparent)}"
 			        r".focusFoldRow_\2>span{opacity:1;font-weight:inherit}"
 			        r".focusFoldRow_\2:hover:not(:active){opacity:1}"),
+
 			# Separate a running subagent's label from its usage and time by a middle dot, because
 			# they now have the same color and weight.
 			Pattern(re.compile(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})"),
 			        r"\1.focusFoldRow_\2[class*=subagentRow_]>span::before{content:'· '}"),
+
 			# Pulse the running dot in the input footer's Agents pill, unless the system or VS Code
 			# asks for reduced motion.
 			Pattern(re.compile(r"\Z"),
@@ -683,6 +712,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        "{body:not(.vscode-reduce-motion) [data-agents-dot=running]>[data-status-dot=running]"
 			        "{animation:pccPulse 1.2s ease-in-out infinite}}"
 			        "@keyframes pccPulse{50%{opacity:.25}}"),
+
 			# Keep the label for background tasks in the chat's spinner row on one line: cut it off
 			# with an ellipsis, and underline it on hover, because a click on it opens the Agent
 			# map.
@@ -696,6 +726,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        "[data-pcc-tasks]>*>:first-child{flex-shrink:0}"
 			        "[data-pcc-tasks]>*>:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
 			        "[data-pcc-tasks]:hover>*>:nth-child(2){text-decoration:underline}"),
+
 			# Underline markdown links only if VS Code's accessibility.underlineLinks setting is on,
 			# and don't break a commit ID across lines unless it is wider than a line.
 			#
@@ -729,6 +760,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# versions.
 			Pattern(re.compile(r'(createDiffEditor\([\w.]+,\{[^;]*?fontSize:[\w$]+\(\))(?=[,}])'),
 			        r"\1," + MONACO_FONT_FAMILY, sweep=True),
+
 			# Hide the Default row in the model picker. While the user hasn't set a model, the
 			# picker instead checks the row of the model that Default resolves to, without its [1m]
 			# suffix.
@@ -741,6 +773,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r'if(\3==="default"&&pccDefault)'
 			        r'\3=\2.find((m)=>m!==pccDefault&&m.resolvedModel===pccDefault.resolvedModel?.replace("[1m]",""))?.value??\3;'
 			        r'\4(\2??[]).filter((m)=>m.value!=="default"))'),
+
 			# Show the number of tokens in context to the right of the input footer's prompt-cache
 			# clock ("60m").
 			#
@@ -761,21 +794,25 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r'title:`${pccTokens.toLocaleString()} tokens in context`,'
 			        r'children:\2("span",{"data-footer-fixed-width":"",children:pccText},pccText.length)}))'
 			        r'(\3.usageData.value.totalTokens)'),
+
 			# Open the "Context usage" dialog when the user clicks the footer's context pie.
 			# Upstream passes the onShowContextUsage callback only in the new look, and without it,
 			# a click sends /compact.
 			Pattern(re.compile(r"\.\.\.[\w$]+\(\)\?\{(onShowContextUsage:[\w$]+)\}:void 0"), r"\1"),
+
 			# Take "or compact" out of the context pie's label for screen readers and out of its two
 			# tooltip hints. Both looks share these texts, but only the new look's dialog has a
 			# Compact button.
 			Pattern(re.compile(r"(% context used, see usage) or compact"), r"\1"),
 			Pattern(re.compile(r'("Click to see usage) or compact(\."\s*:\s*"Press Enter to see usage) or compact'),
 			        r"\1\2"),
+
 			# Show every digit of the live estimate of thinking tokens. Upstream writes 1,000 or
 			# more in thousands with one decimal ("1.4k tokens"). Thinking rows and the new look's
 			# spinner word share the function that does that.
 			Pattern(re.compile(r"\$\{([\w$]+)<1000\?String\(\1\):`\$\{\(\1/1000\)\.toFixed\(1\)\}k`\} tokens`"),
 			        r"${\1.toLocaleString()} tokens`"),
+
 			# Once an API message ends, show the API's count of its thinking tokens on its first
 			# thinking row. While the thought streams, the row still shows the CLI's live estimate.
 			#
@@ -793,6 +830,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r'\1if(\3.type==="thinking")this.pccThinkingTokens=\2();'),
 				Pattern(re.compile(r"(adoptTimingFrom\(([\w$]+)\)\{)"),
 				        r"\1this.pccThinkingTokens=\2.pccThinkingTokens??this.pccThinkingTokens;"),
+
 				# Record the count of a message that streams. It comes with the last message_delta
 				# event, after the CLI's finished blocks.
 				#
@@ -802,6 +840,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r"\1{let pccTokens=\2.usage?.output_tokens_details?.thinking_tokens,"
 				        r'pccBlock=this.contentBlocks.find((pccB)=>pccB.content.type==="thinking");'
 				        r"if(pccTokens>0&&pccBlock)pccBlock.pccThinkingTokens.value=pccTokens}"),
+
 				# Restore the count when a conversation is reopened. The saved frames of a message,
 				# usually one per block, have its final usage if its stream got that far.
 				#
@@ -821,6 +860,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r'else if(pccRow.type==="assistant"&&pccRow.betaMessageId!==void 0'
 				        r"&&pccRow.sdkParentToolUseId===\2.sdkParentToolUseId)break}"
 				        r"if(pccTokens>0&&pccBlock)pccBlock.pccThinkingTokens.value=pccTokens}"),
+
 				# Show the count wherever the thinking row doesn't show the live estimate.
 				#
 				# The row's parents draw a finished row again only when certain props change. So the
@@ -840,15 +880,18 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r'title:"The API’s count of the thinking tokens in this whole response",'
 				        r"children:` · ${pccTokens.toLocaleString()} tokens`}):null"),
 			],
+
 			# Let each prompt scroll away with its turn, instead of staying pinned to the top of the
 			# chat. Without the stickyHeader class, the row also loses its height cap of 40vh, and
 			# scrolling something into view no longer leaves room for it.
 			Pattern(re.compile(r'\$\{[\w$]+\?[\w$]+\.stickyHeader:""\}'),
 			        ""),
+
 			# Stop a click on a prompt from scrolling the chat back to the start of the turn.
 			# Upstream has that for a prompt that is pinned while its turn scrolls by.
 			Pattern(re.compile(r"return [\w$]+\?\{onMouseDownCapture:[\w$]+,onClick:[\w$]+\}:\{\}"),
 			        "return{}"),
+
 			# Show prompts and slash-command echoes in full. Upstream cuts them to 60px, with a
 			# "Show more" button.
 			#
@@ -858,6 +901,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r'(expandableContainer:"expandableContainer_[\w-]+"[^}]*\};(?:[\w$]+\(\);)*'
 			                   r"function [\w$]+\(\{children:[\w$]+,maxHeight:([\w$]+)=\d+(?:,[\w$]+:[\w$]+)*\}\)\{)"),
 			        r"\1\2=1/0;"),
+
 			# Show how many lines a clipped IN or OUT cell of a tool call hides (see
 			# count_hidden_lines). One component draws these cells for most tools, including Bash.
 			#
@@ -871,6 +915,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			                   r"let ([\w$]+)=[\w$]+\(null\),[^;]*;return )([\w$]+)"
 			                   r"(\(\(\)=>\{let [\w$]+=\3\.current;.*?\{ref:\3,className:[\w$]+\.toolBodyRowContent)(?=,)"),
 			        r"\1\4(" + count_hidden_lines(r"\3.current") + r",[\2]),\4\5" + '+" pccCounted"'),
+
 			# Say what each tool call in a fold row does (see CALL_SUMMARY). Upstream shows only how
 			# many there are, and which tool is running. An unfolded row stays as it is, and so does
 			# the new look, whose fold rows already say more.
@@ -882,10 +927,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				                   r"return (?:[\w$]+\(\)&&\4 instanceof [\w$]+\?\4\.step\(\2\.input\):)?"
 				                   r"\4\.header\(\3,\2\.input\)\}"),
 				        lambda match: match[0] + "function pccSummary" + CALL_SUMMARY.replace("HEADER", match[1])),
+
 				# Pass the app context to the fold row, which needs it to summarize the tool calls.
 				Pattern(re.compile(r"(\{fold:[\w$]+,isExpanded:[\w$]+,)"
 				                   r"(?=focusFallbackRef:(?:(?!function )[\s\S])*?onOpenUrl:([\w$]+)\.openURL\})"),
 				        r"\1pccContext:\2,"),
+
 				# Draw the summaries right before the fold row's last child, the chevron. `calls`
 				# has only the main thread's tool calls, whereas the number in the row's label also
 				# counts those of subagents.
@@ -896,6 +943,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r'children:\7("bdi",{dir:"ltr",'
 				        r'children:\3.calls.map((call)=>pccSummary(call.content,pccContext)).join(" ▸ ")})}),\5'),
 			],
+
 			# Copy selections in the chat as markdown. Without the third pattern, the first two
 			# would only have the webview's own "copy" listener handle every selection, without
 			# making markdown.
@@ -909,12 +957,14 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				Pattern(re.compile(r"if\([\w$]+\.length===0\)return null;"
 				                   r"(?=let [\w$]+=[\w$]+\.commonAncestorContainer,[\w$]+=[\w$]+\.toString\(\)\.trim\(\)===)"),
 				        ""),
+
 				# Add that listener when the webview starts, not only once math rendering is loaded.
 				# The call goes right before the listener's function declaration, which is hoisted.
 				# When upstream adds the same listener later, nothing happens.
 				Pattern(re.compile(r"(?<=\})(?=function ([\w$]+)\(([\w$]+)\)\{let ([\w$]+)=document\.getSelection\(\);"
 				                   r"if\(!\2\.clipboardData\|\|!\3\|\|\3\.isCollapsed)"),
 				        r'document.addEventListener("copy",\1);'),
+
 				# Replace the text/plain of those copies with markdown. The HTML stays as it is.
 				#
 				# COPY_AS_MARKDOWN goes right after the markdown component's CSS-module map, at the
@@ -923,6 +973,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				Pattern(re.compile(r'(var [\w$]+=\{root:"root_([\w-]+)",[^}]*codeBlockWrapper:[^}]*\};)'),
 				        lambda match: match[1] + copy_as_markdown + '(".root_' + match[2] + '",' + scheme + ');'),
 			],
+
 			# Make each commit ID in the chat's markdown a link (see COMMIT_LINKS).
 			#
 			# This wraps the function that chooses the markdown component's remark plugins and URL
@@ -936,12 +987,14 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			                      f"?{{...pccOptions,remarkPlugins:[...pccOptions.remarkPlugins,pccCommitLinks.remarkPlugin]}}"
 			                      f":pccOptions}}"
 			                      f"function {match[1]}_pcc{match[2]}{{"),
+
 			# Keep react-markdown from erasing the addresses of commit links. Its default URL
 			# transform empties every address whose scheme isn't http, https, mailto, irc, ircs or
 			# xmpp.
 			Pattern(re.compile(r'(function [\w$]+\(([\w$]+)\)\{)(?=let [\w$]+=\2\.indexOf\(":"\),[\w$]+=\2\.indexOf\("\?"\),'
 			                   r'[\w$]+=\2\.indexOf\("#"\),[\w$]+=\2\.indexOf\("/"\);)'),
 			        r"\1if(\2.startsWith(" + scheme + r"))return \2;"),
+
 			# When the user clicks a commit link, stop the event, as upstream does for a file link,
 			# and ask the extension to open the address (see openURL in extension.js). Upstream
 			# leaves other links to VS Code's webview host, which ignores unknown schemes.
@@ -951,10 +1004,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(function [\w$]+\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)(?:,[\w$]+)*\)\{if\(!\3\)return;)"
 			                   r"(?=if\([\w$]+\(\3,\5\)\)\{([\w$]+)\(\2\);)"),
 			        r"\1if(\3.startsWith(" + scheme + r")){\6(\2);\4?.openURL?.(\3);return}"),
+
 			# Give that file opener an openURL, which sends the address to the extension like the
 			# app's own openURL.
 			Pattern(re.compile(r"(?<=fileOpener=\{)(?=open:\(([\w$]+),([\w$]+)\)=>\{let ([\w$]+)=this\.comms\.connection\.value;)"),
 			        "openURL:(url)=>{this.comms.connection.value?.openURL(url)},"),
+
 			# Have "Copy Link" in a commit link's right-click menu copy just the commit ID. The
 			# function that it calls comes right before the menu's markup.
 			#
@@ -964,6 +1019,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			                   r'(?=\),[\w$]+\(\)\}return [\w$]+\("div",\{ref:[\w$]+,className:[\w$]+\.contextMenu,'
 			                   r'[^;]*?onClick:\2,children:[^,;]*?"Copy [Ll]ink")'),
 			        r"\1\3.startsWith(" + scheme + r")?\3.slice(" + str(len(COMMIT_SCHEME)) + r"):\3"),
+
 			# Let the user select the text of an AskUserQuestion option without choosing the option
 			# (see SELECTABLE_CLICK).
 			#
@@ -977,11 +1033,13 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			                   r'onClick:([\w$]+),onMouseEnter:([\w$]+)(?=[,}])'),
 			        r"\1...(" + SELECTABLE_CLICK + r")(\2),"
 			        r"onMouseEnter:\3&&((event)=>event.buttons===0&&\3(event))"),
+
 			# Let the user select the text of an AskUserQuestion prompt's question tabs without
 			# switching questions or unfolding a folded prompt (see SELECTABLE_CLICK).
 			Pattern(re.compile(r'(\{className:`\$\{[\w$]+\.navTab\} [^`]*`,(?:[^{}]|\{[^{}]*\})*?)'
 			                   r'onClick:(\(\)=>\{(?:[^{}]|\{[^{}]*\})*\})(?=,children:)'),
 			        r"\1...(" + SELECTABLE_CLICK + r")(\2)"),
+
 			# Let a drag that selects text start in the question of an AskUserQuestion prompt. The
 			# question's user-select:text in index.css isn't enough for that.
 			#
@@ -1000,6 +1058,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r'(?<=\{)(?=(?:(?:ref:[\w$]+|role:[^,{}]+|\.\.\.\{\}),)*'
 			                   r'className:`\$\{[\w$]+\.questionsContainer\} [^`]*`,(?:\.\.\.\{\},)*children:)'),
 			        'tabIndex:-1,style:{outline:"none"},'),
+
 			# Show that background tasks are running, in the tab's icon and in the chat's spinner
 			# row. Every pattern after the first needs the pccTasks field that the first one adds.
 			[
@@ -1011,6 +1070,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# workflows, and backgroundTasks has everything but agents.
 				Pattern(re.compile(r"(?<=[;{])backgroundTaskIds=([\w$]+)\(new Set\);"),
 				        r"\g<0>pccTasks=\1([]);"),
+
 				# Fill pccTasks from the set of running tasks, which the CLI sends whole whenever it
 				# changes. The descriptions go through the function that upstream uses for those in
 				# backgroundTasks, which escapes bidi controls.
@@ -1022,10 +1082,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r"\1let pccTasks=\2.tasks.filter((pccTask)=>pccTask.ambient!==!0)"
 				        r".map((pccTask)=>\3(pccTask.description));"
 				        r"if(JSON.stringify(pccTasks)!==JSON.stringify(this.pccTasks.value))this.pccTasks.value=pccTasks;"),
+
 				# Empty pccTasks whenever the session forgets its background tasks, such as when its
 				# CLI process restarts.
 				Pattern(re.compile(r"(?<=clearBackgroundTasks\(\)\{)"),
 				        "if(this.pccTasks.value.length>0)this.pccTasks.value=[];"),
+
 				# Report an otherwise idle session as running while any of those tasks runs, which
 				# gives its tab the RUNNING_ICON (see extension.js). Only the final "idle" of the
 				# function changes, so that whatever waits for the user still comes first.
@@ -1038,6 +1100,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				Pattern(re.compile(r'(\.backgroundTaskIds\.value\.size>0\)return"running";'
 				                   r'return ([\w$]+)\.heldPeerMessages\.value\.length>0\?"waiting_input":)"idle"'),
 				        r'\1\2.pccTasks.value.length>0?"running":"idle"'),
+
 				# While the session isn't visibly busy but some of those tasks run, show TASKS_LABEL
 				# in the chat's spinner row, in place of the usual random verbs.
 				#
@@ -1071,6 +1134,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				        r"onClick:()=>\g<12>()}),"
 				        r"\8(\2||pccLabel)\9&&!pccLabel\g<10>,label:pccLabel||void 0\g<11>!pccLabel&&"),
 			],
+
 			# Keep every row when a chat grows or is reopened: the function always returns what it
 			# returns for a chat of at most 600 rows.
 			#
@@ -1079,6 +1143,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# tool calls and thoughts are, the old look doesn't show that anything is missing.
 			Pattern(re.compile(r"if\(([\w$]+)\.length<=[\w$]+\)(?=return\{messages:\1,removedIndices:\[\]\};)"),
 			        ""),
+
 			# Load the messages from before the last compaction when a chat is reopened. Upstream
 			# loads one page of them per click on "Show older messages".
 			#
@@ -1109,6 +1174,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			        r"if(pccNode&&pccTried.current.get(\3)!==pccFirst){"
 			        r"pccTried.current.set(\3,pccFirst);"
 			        r"setTimeout(\9)}}"),
+
 			# On the "Continue in browser" screen, tell the user to open the URL, because the
 			# sign-in to Claude Code no longer opens a browser (see extension.js). A gateway sign-in
 			# still can, so it keeps the label that the gateway's CLI gives, or else upstream's.
@@ -1126,9 +1192,11 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# inline HTML that declares the variables with !important.
 			Pattern(re.compile(r'getConfiguration\("chat\.editor"\)'),
 			        'getConfiguration("editor")'),
+
 			# Update the webview when the editor's font size, family or weight changes.
 			Pattern(re.compile(r'affectsConfiguration\("chat\.(editor\.font(?:Size|Family|Weight))"\)'),
 			        r'affectsConfiguration("\1")', sweep=True),
+
 			# Launch the chat's CLI with `lineup` in its model picker and DEFAULT_MODEL as its
 			# default. The SDK passes both as --settings, which win over ~/.claude/settings.json but
 			# leave its other keys and env entries alone.
@@ -1137,6 +1205,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# versions.
 			Pattern(re.compile(r"(?=toolConfig:\{)"),
 			        "settings:" + cli_settings(lineup) + ","),
+
 			# Correct the order and labels of the model rows in the SDK's initialize(), from which
 			# the extension and the webview get every model list (see models_fixup).
 			#
@@ -1145,6 +1214,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# statement runs for every one.
 			Pattern(re.compile(r"(?<=this\.markInitializeWritten\(\)\})let ([\w$]+)=\(await ([\w$]+)\)\.response;"),
 			        r"let \1=(" + models_fixup(lineup) + r")((await \2).response);"),
+
 			# Show RUNNING_ICON on a chat's tab while the webview reports its session as running:
 			# busy, or with background tasks. Without the second pattern, the icon's name wouldn't
 			# lead to a file.
@@ -1154,10 +1224,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# an end that the user hasn't seen, never goes to a running session.
 				Pattern(re.compile(r'(([\w$]+)\?\.state!=="running"\)return"done";)(?=return"plain")'),
 				        r'\1if(\2?.state==="running")return"running";'),
+
 				# Map the icon name "running" to RUNNING_ICON.
 				Pattern(re.compile(r'\{(?=pending:"claude-logo-pending\.svg")'),
 				        '{running:"' + RUNNING_ICON + '",'),
 			],
+
 			# Show the commit when the webview asks to open the address of a commit link.
 			# COMMIT_LINKS looks first in the repository of the directory that the panel's chats run
 			# in.
@@ -1168,6 +1240,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r"(async openURL\(([\w$]+)(?:,[\w$]+)*\)\{)"),
 			        lambda match: f"{match[1]}if(!this.isConfined?.()&&{match[2]}.startsWith({scheme}))"
 			                      f'return({commit_links})({scheme}).open(require("vscode"),this.cwd,{match[2]});'),
+
 			# Have the Sessions list open ordinary chat tabs. Unlike upstream's full-editor tabs,
 			# these show the title header, open a diff for an Edit or Write permission prompt, and
 			# have the sidebar's background.
@@ -1182,6 +1255,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			Pattern(re.compile(r'("claude-vscode\.editor\.open",(?:[^,()]+,){3}'
 			                   r'[\w$]+\.request\.newSessionGroupId,)!0(?=,)'),
 			        r"\1!1"),
+
 			# Don't open the default browser when the user signs in to Claude Code. The "Continue in
 			# browser" screen shows the manual URL, whose page gives the user a code to paste into
 			# that screen. Upstream also opens the automatic URL, whose page gives the code to the
