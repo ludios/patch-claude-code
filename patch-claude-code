@@ -141,7 +141,7 @@ INPUT_WIDTH       = "max(" + STOCK_INPUT_WIDTH + ",calc(56*var(--vscode-chat-fon
 # (and so VS Code).
 WEBKIT_SCROLLBARS = "@supports selector(::-webkit-scrollbar)"
 # A JS function that makes the label of the chat's spinner row from a session's pccTasks, such as "2
-# background tasks: Review commit 6e3d7a7fd892 · Watch CI", or returns false if pccTasks is empty.
+# background tasks: Review commit 6e3d7a7fd892 · Watch CI", or returns false if there are no tasks.
 # It counts every task, but names only those that have a description.
 TASKS_LABEL = (
 	'(pccTasks)=>pccTasks.length>0'
