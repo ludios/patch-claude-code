@@ -49,8 +49,8 @@ How the JS and CSS files are replaced:
 - Every installed version is patched. A directory without a package.json is a leftover that VS Code
   doesn't load, so it is skipped.
 - Every run starts from the original files, which the first run saves with the suffix .orig-font.
-- A pattern that doesn't match anymore is left out with a warning. If that happens in the newest
-  installed version, the run fails.
+- A pattern that doesn't match anymore is left out, and the output shows it. If that happens in the
+  newest installed version, the run fails.
 - A patched JS file is written only if node, which must be on the PATH, finds no syntax error in it.
 - VS Code loads the changed files. It checks an extension's signature only when it installs the
   extension, and it compiles a changed extension.js again.
@@ -71,6 +71,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -332,6 +333,10 @@ class Pattern:
 # Patterns that depend on each other, such as one that adds a variable and others that read it. A
 # file gets either all of them or none (see apply_patterns).
 Group = list[Pattern]
+
+# What went wrong in a step, for the user: a message for each thing, which can have several lines.
+# It is empty if the whole step succeeded.
+Problems = list[str]
 
 
 def widen_to_input_width(class_name: str) -> Pattern:
@@ -1155,8 +1160,13 @@ def extension_dirs() -> list[Path]:
 
 
 def patchelf(*args: str | Path) -> str:
-	"""Run patchelf and return its stripped stdout."""
-	result = subprocess.run(["patchelf", *map(str, args)], check=True, stdout=subprocess.PIPE, text=True)
+	"""Run patchelf and return its stripped stdout. If patchelf fails, the exception has its stderr
+	as a note."""
+	try:
+		result = subprocess.run(["patchelf", *map(str, args)], check=True, capture_output=True, text=True)
+	except subprocess.CalledProcessError as error:
+		error.add_note(error.stderr.strip())
+		raise
 	return result.stdout.strip()
 
 
@@ -1170,21 +1180,17 @@ def nixos_interpreter() -> str | None:
 	return patchelf("--print-interpreter", NIXOS_LOADER_DONOR)
 
 
-def patch_interpreter(path: Path, interpreter: str) -> bool:
-	"""Set the ELF interpreter of the binary at `path` to the loader path `interpreter`. Returns
-	True when the interpreter ends up set.
+def patch_interpreter(path: Path, interpreter: str) -> Problems:
+	"""Set the ELF interpreter of the binary at `path` to the loader path `interpreter`. Returns the
+	problems.
 
 	- If the binary already has this interpreter, the ~300 MB file isn't rewritten.
 	- The patched copy is renamed over the original, because a running binary can't be opened for
 	  writing. An interrupted run doesn't leave a half-written binary.
 	- After a NixOS upgrade, another run sets the new loader."""
 	if not path.is_file():
-		print(f"  {path.name}: missing, skipped")
-		return False
-	current = patchelf("--print-interpreter", path)
-	if current == interpreter:
-		print(f"  {path.name}: interpreter already {interpreter}")
-	else:
+		return [f"{path.name}: missing"]
+	if patchelf("--print-interpreter", path) != interpreter:
 		patched = path.with_name(path.name + TEMP_SUFFIX)
 		try:
 			patchelf("--set-interpreter", interpreter, "--output", patched, path)
@@ -1192,8 +1198,7 @@ def patch_interpreter(path: Path, interpreter: str) -> bool:
 		except BaseException:
 			patched.unlink(missing_ok=True)
 			raise
-		print(f"  {path.name}: interpreter {current} -> {interpreter}")
-	return True
+	return []
 
 
 def write_atomically(path: Path, data: bytes) -> None:
@@ -1222,41 +1227,39 @@ def write_atomically(path: Path, data: bytes) -> None:
 		os.close(directory)
 
 
-def apply_patterns(name: str, text: str, file_patterns: list[Pattern | Group]) -> tuple[str, bool]:
+def apply_patterns(name: str, text: str, file_patterns: list[Pattern | Group]) -> tuple[str, Problems]:
 	"""Apply `file_patterns` in order to `text`, the contents of the file called `name`. Returns the
-	resulting text, and whether every pattern was applied.
+	resulting text, and the problems: the patterns that weren't applied.
 
 	- A pattern is applied only if its regex matches as many times as the pattern expects (see
-	  Pattern). Otherwise, there is a printed warning, which usually means that an extension update
-	  changed the code. If there are too many matches, the warning shows the first few.
+	  Pattern). Otherwise, an extension update has usually changed the code. If there are too many
+	  matches, the problem shows the first few.
 	- Each pattern of a Group works on the result of the ones before it. If one of them isn't
-	  applied, the whole group is left out, with another warning."""
-	ok = True
+	  applied, the whole group is left out."""
+	problems = []
 	for entry in file_patterns:
 		group = entry if isinstance(entry, list) else [entry]
 		result = text
-		group_ok = True
+		misses = []
 		for pattern in group:
 			replaced, count = pattern.regex.subn(pattern.replacement, result)
-			if count == 0:
-				print(f"  {name}: WARNING: no match for /{pattern.regex.pattern}/")
-				group_ok = False
-			elif count > 1 and not pattern.sweep:
-				print(f"  {name}: WARNING: not applied, because it has {count} matches"
-				      f" where exactly 1 is expected: /{pattern.regex.pattern}/")
-				for match in itertools.islice(pattern.regex.finditer(result), 3):
-					print(f"    at character {match.start()}: {result[match.start():match.start() + 100]!r}")
-				group_ok = False
-			else:
-				print(f"  {name}: {count}x /{pattern.regex.pattern}/")
+			if count == 1 or (count > 1 and pattern.sweep):
 				result = replaced
-		if group_ok:
+			elif count == 0:
+				misses.append(f"{name}: no match for /{pattern.regex.pattern}/")
+			else:
+				samples = [
+					f"\n  at character {match.start()}: {result[match.start():match.start() + 100]!r}"
+					for match in itertools.islice(pattern.regex.finditer(result), 3)
+				]
+				misses.append(f"{name}: {count} matches where exactly 1 is expected for"
+				              f" /{pattern.regex.pattern}/{''.join(samples)}")
+		if not misses:
 			text = result
-		else:
-			ok = False
-			if len(group) > 1:
-				print(f"  {name}: WARNING: left out all {len(group)} patterns of that pattern's group")
-	return text, ok
+		elif len(group) > 1:
+			misses.append(f"{name}: left out all {len(group)} patterns of that pattern's group")
+		problems += misses
+	return text, problems
 
 
 def js_syntax_error(text: str, input_type: str) -> str | None:
@@ -1282,21 +1285,19 @@ def js_syntax_error(text: str, input_type: str) -> str | None:
 	return f"{message[1]} (line {line[1]})"
 
 
-def patch_file(path: Path, file_patterns: list[Pattern | Group], input_type: str | None) -> bool:
-	"""Apply `file_patterns` to the file at `path`. Returns True when every pattern was applied and
-	the file was written.
+def patch_file(path: Path, file_patterns: list[Pattern | Group], input_type: str | None) -> Problems:
+	"""Apply `file_patterns` to the file at `path`. Returns the problems.
 
 	The input is always the original, which the first run saves as <name>.orig-font. `input_type`
 	says how a JS file is loaded (see JS_INPUT_TYPES), and is None for any other file. A JS file
 	stays as it was if node doesn't parse its patched text."""
 	if not path.is_file():
-		print(f"  {path.name}: missing, skipped")
-		return False
+		return [f"{path.name}: missing"]
 	backup = path.with_name(path.name + BACKUP_SUFFIX)
 	if not backup.exists():
 		write_atomically(backup, path.read_bytes())
 	original = backup.read_bytes().decode("utf-8")
-	text, ok = apply_patterns(path.name, original, file_patterns)
+	text, problems = apply_patterns(path.name, original, file_patterns)
 	if input_type is not None:
 		error = js_syntax_error(text, input_type)
 		if error is not None:
@@ -1307,21 +1308,34 @@ def patch_file(path: Path, file_patterns: list[Pattern | Group], input_type: str
 			else:
 				reason = (f"node does not parse even the original as {input_type} JS (is node too old,"
 				          f" or is the file's entry in JS_INPUT_TYPES wrong?): {original_error}")
-			print(f"  {path.name}: WARNING: left as it was, because {reason}")
-			return False
+			return problems + [f"{path.name}: left as it was, because {reason}"]
 	write_atomically(path, text.encode("utf-8"))
-	return ok
+	return problems
 
 
-def create_file(path: Path, source: Path, file_patterns: list[Pattern | Group]) -> bool:
-	"""Write the file `path`: the extension file `source` with `file_patterns` applied. Returns True
-	when every pattern was applied."""
+def create_file(path: Path, source: Path, file_patterns: list[Pattern | Group]) -> Problems:
+	"""Write the file `path`: the extension file `source` with `file_patterns` applied. Returns the
+	problems."""
 	if not source.is_file():
-		print(f"  {path.name}: its source {source.name} is missing, skipped")
-		return False
-	text, ok = apply_patterns(path.name, source.read_bytes().decode("utf-8"), file_patterns)
+		return [f"{path.name}: its source {source.name} is missing"]
+	text, problems = apply_patterns(path.name, source.read_bytes().decode("utf-8"), file_patterns)
 	write_atomically(path, text.encode("utf-8"))
-	return ok
+	return problems
+
+
+def patch_dir(ext_dir: Path, dir_patterns: dict[str, list[Pattern | Group]], interpreter: str | None) -> Problems:
+	"""Patch the version of the extension in `ext_dir`: apply `dir_patterns` (see patterns), make the
+	CREATED_FILES, and unless `interpreter` is None, make it the native binary's ELF interpreter.
+	Returns the problems."""
+	problems = []
+	for rel, file_patterns in dir_patterns.items():
+		input_type = JS_INPUT_TYPES[rel] if rel.endswith(".js") else None
+		problems += patch_file(ext_dir / rel, file_patterns, input_type)
+	for rel, (source, file_patterns) in CREATED_FILES.items():
+		problems += create_file(ext_dir / rel, ext_dir / source, file_patterns)
+	if interpreter is not None:
+		problems += patch_interpreter(ext_dir / NATIVE_BINARY, interpreter)
+	return problems
 
 
 def undo_dir(ext_dir: Path) -> None:
@@ -1363,24 +1377,15 @@ def main() -> None:
 	if not installed:
 		sys.exit(f"none of the {EXTENSION_GLOB} directories under {EXTENSIONS_ROOT} has a package.json")
 	interpreter = nixos_interpreter()
-	newest_ok = False
+	dir_patterns = patterns(mythos)
 	for ext_dir in installed:
-		print(f"{ext_dir.name}:")
-		results = [
-			patch_file(ext_dir / rel, file_patterns, JS_INPUT_TYPES[rel] if rel.endswith(".js") else None)
-			for rel, file_patterns in patterns(mythos).items()
-		] + [
-			create_file(ext_dir / rel, ext_dir / source, file_patterns)
-			for rel, (source, file_patterns) in CREATED_FILES.items()
-		]
-		if interpreter:
-			results.append(patch_interpreter(ext_dir / NATIVE_BINARY, interpreter))
-		if ext_dir is installed[-1]:
-			newest_ok = all(results)
-	if newest_ok:
-		print(f"done: patched {installed[-1].name}; reload the VS Code window")
-	else:
+		problems = patch_dir(ext_dir, dir_patterns, interpreter)
+		print(f"{ext_dir.name}: {'NOT fully patched' if problems else 'patched'}")
+		for problem in problems:
+			print(textwrap.indent(problem, "  "))
+	if problems:
 		sys.exit(f"FAILED to fully patch the newest version, {installed[-1].name}")
+	print("done: reload the VS Code window")
 
 
 if __name__ == "__main__":

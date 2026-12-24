@@ -81,7 +81,7 @@ def test_interrupted_backup_write_leaves_no_backup(target: Path, monkeypatch: py
 	assert_no_temp_files(target.parent)
 
 	monkeypatch.undo()
-	assert patcher.patch_file(target, PATTERNS, None)
+	assert patcher.patch_file(target, PATTERNS, None) == []
 	assert backup_of(target).read_bytes() == ORIGINAL
 	assert target.read_bytes() == PATCHED
 
@@ -95,12 +95,12 @@ def test_interrupted_patched_write_leaves_original_whole(target: Path, monkeypat
 	assert_no_temp_files(target.parent)
 
 	monkeypatch.undo()
-	assert patcher.patch_file(target, PATTERNS, None)
+	assert patcher.patch_file(target, PATTERNS, None) == []
 	assert target.read_bytes() == PATCHED
 
 
 def test_interrupted_undo_keeps_backup(target: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-	assert patcher.patch_file(target, PATTERNS, None)
+	assert patcher.patch_file(target, PATTERNS, None) == []
 	interrupt_write(monkeypatch, target)
 	with pytest.raises(Interrupted):
 		patcher.undo_dir(target.parent)
@@ -146,7 +146,7 @@ def test_write_atomically_keeps_permission_bits(target: Path) -> None:
 def test_patching_keeps_line_endings(tmp_path: Path) -> None:
 	path = tmp_path / "index.js"
 	path.write_bytes(b"let size=13;\r\nlet x;\r")
-	assert patcher.patch_file(path, PATTERNS, None)
+	assert patcher.patch_file(path, PATTERNS, None) == []
 	assert path.read_bytes() == b"let size=12;\r\nlet x;\r"
 
 
@@ -154,31 +154,38 @@ def test_group_is_applied_all_or_none() -> None:
 	declare = patcher.Pattern(re.compile(r"let x;"), "let x,y;")
 	use     = patcher.Pattern(re.compile(r"x\+1"), "y+1")
 	other   = patcher.Pattern(re.compile(r"f\("), "g(")
-	assert patcher.apply_patterns("t.js", "let x;f(x);", [[declare, use], other]) == ("let x;g(x);", False)
-	assert patcher.apply_patterns("t.js", "let x;f(x+1);", [[declare, use], other]) == ("let x,y;g(y+1);", True)
-	assert patcher.apply_patterns("t.js", "let x;f(x+1,x+1);", [[declare, use], other]) == ("let x;g(x+1,x+1);", False)
+	def apply(text: str) -> tuple[str, bool]:
+		"""Return `text` with the patterns applied, and whether all were."""
+		result, problems = patcher.apply_patterns("t.js", text, [[declare, use], other])
+		return result, not problems
+	assert apply("let x;f(x);")       == ("let x;g(x);", False)
+	assert apply("let x;f(x+1);")     == ("let x,y;g(y+1);", True)
+	assert apply("let x;f(x+1,x+1);") == ("let x;g(x+1,x+1);", False)
 
 
 def test_pattern_is_applied_only_with_the_expected_number_of_matches() -> None:
 	once  = patcher.Pattern(re.compile(r"a"), "b")
 	sweep = patcher.Pattern(re.compile(r"a"), "b", sweep=True)
-	assert patcher.apply_patterns("t.js", "c;",   [once])  == ("c;", False)
-	assert patcher.apply_patterns("t.js", "a;",   [once])  == ("b;", True)
-	assert patcher.apply_patterns("t.js", "a;a;", [once])  == ("a;a;", False)
-	assert patcher.apply_patterns("t.js", "c;",   [sweep]) == ("c;", False)
-	assert patcher.apply_patterns("t.js", "a;",   [sweep]) == ("b;", True)
-	assert patcher.apply_patterns("t.js", "a;a;", [sweep]) == ("b;b;", True)
+	assert patcher.apply_patterns("t.js", "c;",   [once])  == ("c;", ["t.js: no match for /a/"])
+	assert patcher.apply_patterns("t.js", "a;",   [once])  == ("b;", [])
+	assert patcher.apply_patterns("t.js", "a;a;", [once])[0] == "a;a;"
+	assert patcher.apply_patterns("t.js", "c;",   [sweep]) == ("c;", ["t.js: no match for /a/"])
+	assert patcher.apply_patterns("t.js", "a;",   [sweep]) == ("b;", [])
+	assert patcher.apply_patterns("t.js", "a;a;", [sweep]) == ("b;b;", [])
 
 
-def test_pattern_with_too_many_matches_is_shown_and_kept_from_the_rest_of_its_group(capsys: pytest.CaptureFixture[str]) -> None:
+def test_pattern_with_too_many_matches_is_shown_and_kept_from_the_rest_of_its_group() -> None:
 	twice = patcher.Pattern(re.compile(r"a"), "bb")
 	after = patcher.Pattern(re.compile(r"b"), "c")
-	assert patcher.apply_patterns("t.js", "a;a;b;", [[twice, after]]) == ("a;a;b;", False)
-	output = capsys.readouterr().out
-	assert "at character 0: 'a;a;b;'" in output
-	assert "at character 2: 'a;b;'" in output
-	# `after` saw the text without `twice`'s replacements, in which its regex matches once.
-	assert "t.js: 1x /b/" in output
+	text, problems = patcher.apply_patterns("t.js", "a;a;b;", [[twice, after]])
+	assert text == "a;a;b;"
+	# `after` isn't a problem: it saw the text without `twice`'s replacements,
+	# in which its regex matches once.
+	assert problems == [
+		"t.js: 2 matches where exactly 1 is expected for /a/"
+		"\n  at character 0: 'a;a;b;'\n  at character 2: 'a;b;'",
+		"t.js: left out all 2 patterns of that pattern's group",
+	]
 
 
 def syntax_error_on_line(error: str | None, line: int) -> bool:
@@ -207,22 +214,22 @@ def test_every_patched_js_file_has_an_input_type() -> None:
 
 
 @needs_node
-def test_patch_that_breaks_syntax_leaves_file_as_it_was(target: Path, capsys: pytest.CaptureFixture[str]) -> None:
-	assert patcher.patch_file(target, PATTERNS, "module")
-	assert not patcher.patch_file(target, [patcher.Pattern(re.compile(r"size=13"), "size=)")], "module")
+def test_patch_that_breaks_syntax_leaves_file_as_it_was(target: Path) -> None:
+	assert patcher.patch_file(target, PATTERNS, "module") == []
+	problems = patcher.patch_file(target, [patcher.Pattern(re.compile(r"size=13"), "size=)")], "module")
 	assert target.read_bytes() == PATCHED
 	assert backup_of(target).read_bytes() == ORIGINAL
 	assert_no_temp_files(target.parent)
-	assert "the patched file would not parse" in capsys.readouterr().out
+	assert len(problems) == 1 and "the patched file would not parse" in problems[0]
 
 
 @needs_node
-def test_original_that_node_does_not_parse_is_not_blamed_on_the_patch(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_original_that_node_does_not_parse_is_not_blamed_on_the_patch(tmp_path: Path) -> None:
 	path = tmp_path / "index.js"
 	path.write_bytes(b"export let size=13;\n")
-	assert not patcher.patch_file(path, PATTERNS, "commonjs")
+	problems = patcher.patch_file(path, PATTERNS, "commonjs")
 	assert path.read_bytes() == b"export let size=13;\n"
-	assert "node does not parse even the original as commonjs JS" in capsys.readouterr().out
+	assert len(problems) == 1 and "node does not parse even the original as commonjs JS" in problems[0]
 
 
 def element(children: object = None, **props: object) -> dict[str, object]:
