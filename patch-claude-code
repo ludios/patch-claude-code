@@ -1051,7 +1051,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 				# While there is a label:
 				#
 				# - The usual spinner shows it, because the engine surface's spinner doesn't take a
-				#   label. The label is the last prop, so that another prop can't replace it.
+				#   label. The label is the last prop, so that no other prop can replace it.
 				# - A click opens the Agent map, by the handler of the footer's Agents pill. The
 				#   regex takes the first onOpenAgentMap after the row, which has to be in the same
 				#   component.
