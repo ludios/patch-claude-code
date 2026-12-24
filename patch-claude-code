@@ -83,11 +83,11 @@ from pathlib import Path
 
 EXTENSIONS_ROOT = Path.home() / ".vscode-server" / "extensions"
 EXTENSION_GLOB  = "anthropic.claude-code-*"
+NATIVE_BINARY   = "resources/native-binary/claude"
 BACKUP_SUFFIX   = ".orig-font"
 
 # A file's new contents are written under this suffix first, and then renamed over the old file.
-TEMP_SUFFIX     = ".patching"
-NATIVE_BINARY   = "resources/native-binary/claude"
+TEMP_SUFFIX = ".patching"
 
 # Any system binary will do; its interpreter is the current glibc's loader.
 NIXOS_LOADER_DONOR = "/run/current-system/sw/bin/sh"
@@ -223,7 +223,6 @@ MONACO_FONT_FAMILY = (
 	'.getPropertyValue("--vscode-editor-font-family").trim()||void 0'
 )
 
-
 # The chat font size variable, with or without a fallback value.
 CHAT_SIZE = r"var\(--vscode-chat-font-size(?:,[^)]*)?\)"
 
@@ -242,8 +241,9 @@ FONT_SIZE = r"(?<![\w-])font-size:"
 # The two custom properties the webview's monospace rules take their font-family from.
 MONO_FAMILY = r"var\(--app-(?:monospace-font-family|font-family-mono)\)"
 
-# The model picker's rows, in order, as (model ID, label).
 MYTHOS = "claude-mythos-5-2"
+
+# The model picker's rows, in order, as (model ID, label).
 MODEL_LINEUP = [
 	(MYTHOS,             "Mythos 5.2"),
 	("claude-fable-5-2", "Fable 5.2"),
@@ -392,6 +392,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 	# replacement that uses it, group 2 must be the tool rows' CSS-module hash.
 	counted_cell = (r".toolBodyRowContent_\2.pccCounted:not(.toolBodyRowContent_disableClipping_\2)"
 	                ":has(>pre:only-child,>:only-child>pre:only-child)")
+
 	return {
 		"webview/index.css": [
 			# Put TEXT_FONT ahead of the chat font in every rule that uses the chat font. Buttons,
