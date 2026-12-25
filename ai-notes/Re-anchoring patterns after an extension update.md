@@ -2,7 +2,7 @@
 
 ## Recipe
 
-1. Run `./patch-claude-code`. It lists every pattern that it couldn't apply, under the version's name. Only the newest version must patch fully; VS Code doesn't load the older ones after a reload.
+1. Run `./patch-claude-code`. It lists every pattern that it couldn't apply, with its file and feature, under the version's name. Only the newest version must patch fully; VS Code doesn't load the older ones after a reload.
 2. For each broken pattern, compare its anchor in the old and the new pristine bundle (`webview/index.js.orig-font`, `extension.js.orig-font`) with `rg -o '.{0,200}ANCHOR.{0,300}'`. The deminified history in `~/code/crawling/claude-code-size-analysis/code-history` (git tags = versions) helps with reading, but keep the regexes on the minified files.
 3. If a replacement calls a minified identifier captured from elsewhere (such as a callback found by a lookahead), check that the identifier is in scope where the replacement uses it. A script that prints the innermost function around each byte offset (acorn through deno, nothing installed):
 
@@ -31,8 +31,9 @@
    import runpy
    patcher = runpy.run_path("patch-claude-code")
    dirs = [d for d in patcher["extension_dirs"]() if (d / "package.json").is_file()][-2:]
-   for rel, entries in patcher["patterns"](True).items():
+   for rel, features in patcher["patterns"](True).items():
        texts = [(d / (rel + ".orig-font")).read_text(encoding="utf-8") for d in dirs]
+       entries = [entry for file_patterns in features.values() for entry in file_patterns]
        for pattern in (p for entry in entries for p in (entry if isinstance(entry, list) else [entry])):
            texts, counts = zip(*(re.subn(pattern.regex, pattern.replacement, text) for text in texts))
            if len(set(counts)) > 1:

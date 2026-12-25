@@ -2,7 +2,7 @@
 
 ## Dry runs
 
-- Load the patcher with `importlib.machinery.SourceFileLoader` and call `apply_patterns` on each `*.orig-font` file, without writing anything.
+- Load the patcher with `importlib.machinery.SourceFileLoader` and call `apply_patterns` for each feature in `patterns(True)[FILE]` on the text of `FILE.orig-font`, without writing anything.
 - Take the pristine text from the `.orig-font` file whenever it exists, not from the live file (and if the backup itself is in doubt, as with the Syncthing case in "Working in this repo", from a freshly downloaded VSIX): the user can run `~/bin/fix-vscode-server` in the middle of a session, and it runs the patcher from this working tree, uncommitted edits included. On 2026-12-08, the live 2.1.339 directory got patched that way during a session that was still comparing against its "pristine" files.
 
 ## CSS, in headless Chrome

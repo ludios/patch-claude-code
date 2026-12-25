@@ -36,7 +36,7 @@ def load_patcher() -> object:
 
 patcher = load_patcher()
 
-PATTERNS = [patcher.Pattern(r"size=13", "size=12")]
+PATTERNS = {"font size": [patcher.Pattern(r"size=13", "size=12")]}
 
 
 class Interrupted(BaseException):
@@ -155,6 +155,12 @@ def test_patching_keeps_line_endings(tmp_path: Path) -> None:
 	assert path.read_bytes() == b"let size=12;\r\nlet x;\r"
 
 
+def test_problem_names_the_file_and_the_feature(target: Path) -> None:
+	features = {"colors": [patcher.Pattern(r"color", "colour")], **PATTERNS}
+	assert patcher.patch_file(target, features, None) == ["index.js: colors: no match for /color/"]
+	assert target.read_bytes() == PATCHED
+
+
 def test_group_is_applied_all_or_none() -> None:
 	declare = patcher.Pattern(r"let x;", "let x,y;")
 	use     = patcher.Pattern(r"x\+1", "y+1")
@@ -236,7 +242,7 @@ def test_every_patched_js_file_has_an_input_type() -> None:
 @needs_node
 def test_patch_that_breaks_syntax_leaves_file_as_it_was(target: Path) -> None:
 	assert patcher.patch_file(target, PATTERNS, "module") == []
-	problems = patcher.patch_file(target, [patcher.Pattern(r"size=13", "size=)")], "module")
+	problems = patcher.patch_file(target, {"font size": [patcher.Pattern(r"size=13", "size=)")]}, "module")
 	assert target.read_bytes() == PATCHED
 	assert backup_of(target).read_bytes() == ORIGINAL
 	assert_no_temp_files(target.parent)
