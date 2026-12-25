@@ -455,7 +455,7 @@ def replies() -> Feature:
 			# Give the answers in the "Side question" panel, which /btw opens, the same text color as
 			# replies in the chat.
 			add_rules(
-				after=".answer_HASH{overflow-wrap:break-word}",
+				after=".answer_HASH{...}",
 				css=".vscode-dark .answer_HASH { color: $DARK_REPLY_COLOR }",
 			),
 		],
