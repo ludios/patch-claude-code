@@ -355,6 +355,10 @@ def tool_headers() -> Feature:
 REPLY      = "[data-testid=assistant-message]"
 REPLY_TEXT = f":is({REPLY}, {REPLY} > [class*=narrationSummary_]) > .root_HASH"
 
+# The color of the text that Claude writes, in dark themes other than the high-contrast ones. It is a
+# little dimmer than the #ccc of VS Code's Dark Modern.
+DARK_REPLY_COLOR = "#bbb"
+
 # This pseudo-class matches the last child while ignoring the "Copy Link" menu, which the webview
 # appends to the markdown root while the menu is open.
 LAST_CHILD = ":nth-last-child(1 of :not([data-link-menu]))"
@@ -384,8 +388,7 @@ def replies() -> Feature:
 			#   reply as from a summary.
 			# - Headings have a weight of 600, as in VS Code's markdown preview. Bold text in a
 			#   heading inherits that instead of going to 900.
-			# - In dark themes other than the high-contrast ones, the text is a little dimmer than
-			#   the #ccc of VS Code's Dark Modern. A failed reply keeps the theme's error color.
+			# - Dark themes get DARK_REPLY_COLOR. A failed reply keeps the theme's error color.
 			#
 			# Inline code:
 			#
@@ -405,7 +408,7 @@ def replies() -> Feature:
 					$REPLY_TEXT > $LAST_CHILD { margin-bottom: 0 }
 					$REPLY_TEXT :is(h1, h2, h3, h4, h5, h6) { font-weight: 600 }
 					$REPLY_TEXT :is(h1, h2, h3, h4, h5, h6) strong { font-weight: inherit }
-					.vscode-dark $REPLY_TEXT:not([class*=failedReply_] *) { color: #bbb }
+					.vscode-dark $REPLY_TEXT:not([class*=failedReply_] *) { color: $DARK_REPLY_COLOR }
 					.root_HASH code:not([class], pre *, :is([class*=slashCommandResultMessage_], [class*=previewBody_]) *) {
 						color: inherit;
 						background: none;
@@ -447,6 +450,13 @@ def replies() -> Feature:
 					$REPLY_TEXT table:not(:first-child) { margin-top: 1em }
 					$REPLY_TEXT table:not($LAST_CHILD) { margin-bottom: 1em }
 				""",
+			),
+
+			# Give the answers in the "Side question" panel, which /btw opens, the same text color as
+			# replies in the chat.
+			add_rules(
+				after=".answer_HASH{overflow-wrap:break-word}",
+				css=".vscode-dark .answer_HASH { color: $DARK_REPLY_COLOR }",
 			),
 		],
 	}
