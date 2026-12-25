@@ -108,13 +108,14 @@ Replacement = str | Callable[[re.Match[str]], str]
 
 @dataclass(frozen=True)
 class Pattern:
-	"""One change to a file's text: each match of `regex` is replaced by `replacement`.
+	r"""One change to a file's text: each match of `regex` is replaced by `replacement`.
 
 	`regex` must match exactly once. With `sweep`, which is for a change to every place of some
 	kind, it must match at least once. apply_patterns leaves out a pattern that matches any other
 	number of times.
 
-	In `regex`, ID stands for any name in minified JS, such as that of a variable or a function."""
+	In `regex`, the word ID stands for [\w$]+, which matches any name in minified JS, such as that of
+	a variable or a function. To match the word ID itself, write I[D]."""
 	regex:       str
 	replacement: Replacement
 	sweep:       bool = False
@@ -124,8 +125,11 @@ class Pattern:
 		self.compiled()
 
 	def compiled(self) -> re.Pattern[str]:
-		"""Return `regex`, compiled, with ID replaced by a regex for such names."""
-		return re.compile(re.sub(r"\bID\b", lambda match: r"[\w$]+", self.regex))
+		"""Return `regex`, compiled, with ID replaced by what it stands for."""
+		# An escape such as \b is a token of its own, so that the ID in \bID is a word too.
+		return re.compile(re.sub(r"\\.|\w+",
+		                         lambda token: r"[\w$]+" if token[0] == "ID" else token[0],
+		                         self.regex))
 
 
 # Patterns that depend on each other, such as one that adds a variable and others that read it.
@@ -1780,7 +1784,8 @@ def apply_patterns(label: str, text: str, file_patterns: Patterns) -> tuple[str,
 		result = text
 		misses = []
 		for pattern in group:
-			replaced, count = pattern.compiled().subn(pattern.replacement, result)
+			regex = pattern.compiled()
+			replaced, count = regex.subn(pattern.replacement, result)
 			if count == 1 or (count > 1 and pattern.sweep):
 				result = replaced
 			elif count == 0:
@@ -1788,7 +1793,7 @@ def apply_patterns(label: str, text: str, file_patterns: Patterns) -> tuple[str,
 			else:
 				samples = [
 					f"\n  at character {match.start()}: {result[match.start():match.start() + 100]!r}"
-					for match in itertools.islice(pattern.compiled().finditer(result), 3)
+					for match in itertools.islice(regex.finditer(result), 3)
 				]
 				misses.append(f"{label}: {count} matches where exactly 1 is expected for"
 				              f" /{pattern.regex}/{''.join(samples)}")

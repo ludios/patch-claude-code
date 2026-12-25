@@ -193,6 +193,17 @@ def test_id_in_a_regex_stands_for_a_minified_name() -> None:
 	assert patcher.apply_patterns("t.js", "let a.b=IDLE;", [pattern]) == ("let a.b=IDLE;", ["t.js: no match for /let (ID)=IDLE/"])
 
 
+def test_id_right_after_an_escape_stands_for_a_name_too() -> None:
+	pattern = patcher.Pattern(r"\bID=(a)\1ID;", "")
+	assert patcher.apply_patterns("t.js", "$=aab;", [pattern])[0] == "$=aab;"
+	assert patcher.apply_patterns("t.js", "x=aab;", [pattern])[0] == ""
+
+
+def test_id_with_brackets_stands_for_itself() -> None:
+	pattern = patcher.Pattern(r'"Copy session I[D]"', "")
+	assert patcher.apply_patterns("t.js", '"Copy session ID","Copy session url"', [pattern])[0] == ',"Copy session url"'
+
+
 def test_invalid_regex_is_rejected_before_anything_is_patched() -> None:
 	with pytest.raises(re.error):
 		patcher.Pattern(r"(a", "b")

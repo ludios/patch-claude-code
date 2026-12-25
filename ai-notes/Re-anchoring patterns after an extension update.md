@@ -3,7 +3,7 @@
 ## Recipe
 
 1. Run `./patch-claude-code`. It lists every pattern that it couldn't apply, with its file and feature, under the version's name. Only the newest version must patch fully; VS Code doesn't load the older ones after a reload.
-2. For each broken pattern, compare its anchor in the old and the new pristine bundle (`webview/index.js.orig-font`, `extension.js.orig-font`) with `rg -o '.{0,200}ANCHOR.{0,300}'`. The deminified history in `~/code/crawling/claude-code-size-analysis/code-history` (git tags = versions) helps with reading, but keep the regexes on the minified files.
+2. For each broken pattern, compare its anchor in the old and the new pristine bundle (`webview/index.js.orig-font`, `extension.js.orig-font`) with `rg -o '.{0,200}ANCHOR.{0,300}'`. In the regexes that the messages show, `ID` stands for `[\w$]+`, so replace it in an anchor that you copy. The deminified history in `~/code/crawling/claude-code-size-analysis/code-history` (git tags = versions) helps with reading, but keep the regexes on the minified files.
 3. If a replacement calls a minified identifier captured from elsewhere (such as a callback found by a lookahead), check that the identifier is in scope where the replacement uses it. A script that prints the innermost function around each byte offset (acorn through deno, nothing installed):
 
    ```js
