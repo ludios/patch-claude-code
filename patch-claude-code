@@ -1218,20 +1218,20 @@ def context_usage() -> Feature:
 			        r'children:\2("span",{"data-footer-fixed-width":"",children:pccText},pccText.length)}))'
 			        r'(\3.usageData.value.totalTokens)'),
 
-			# Open the "Context usage" dialog when the user clicks the footer's context pie, and
-			# take "or compact" out of the pie's label for screen readers and out of its two tooltip
-			# hints. Upstream passes the onShowContextUsage callback only in the new look, and
-			# without it, a click sends /compact.
+			# Open the "Context usage" dialog when the user clicks the footer's context pie.
+			# Upstream passes the onShowContextUsage callback only in the new look, and without it,
+			# a click sends /compact.
+			Pattern(r"\.\.\.ID\(\)\?\{(onShowContextUsage:ID)\}:void 0", r"\1"),
+
+			# Take "or compact" out of the context pie's label for screen readers and out of its two
+			# tooltip hints. Both looks share these texts, but only the new look's dialog has a
+			# Compact button.
 			#
-			# Both looks share the texts, but only the new look's dialog has a Compact button. The
-			# texts change only together with the click, because they are right about upstream's
-			# click.
-			[
-				Pattern(r"\.\.\.ID\(\)\?\{(onShowContextUsage:ID)\}:void 0", r"\1"),
-				Pattern(r"(% context used, see usage) or compact", r"\1"),
-				Pattern(r'("Click to see usage) or compact(\."\s*:\s*"Press Enter to see usage) or compact',
-				        r"\1\2"),
-			],
+			# These texts don't depend on the pattern above: without the callback, the pie has other
+			# texts, such as "Click to compact now."
+			Pattern(r"(% context used, see usage) or compact", r"\1"),
+			Pattern(r'("Click to see usage) or compact(\."\s*:\s*"Press Enter to see usage) or compact',
+			        r"\1\2"),
 		],
 	}
 
