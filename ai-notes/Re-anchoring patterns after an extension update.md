@@ -32,11 +32,11 @@
    dirs = [d for d in patcher["extension_dirs"]() if (d / "package.json").is_file()][-2:]
    for rel, features in patcher["patterns"](True).items():
        texts = [(d / (rel + ".orig-font")).read_text(encoding="utf-8") for d in dirs]
-       entries = [entry for file_patterns in features.values() for entry in file_patterns]
-       for pattern in (p for entry in entries for p in (entry if isinstance(entry, list) else [entry])):
-           texts, counts = zip(*(pattern.compiled().subn(pattern.replacement, text) for text in texts))
-           if len(set(counts)) > 1:
-               print(rel, *counts, pattern.regex)
+       for feature, entries in features.items():
+           for pattern in (p for entry in entries for p in (entry if isinstance(entry, list) else [entry])):
+               texts, counts = zip(*(pattern.compiled().subn(pattern.replacement, text) for text in texts))
+               if len(set(counts)) > 1:
+                   print(rel, feature, *counts, pattern.regex)
    ```
 
 ## Version history of breaks

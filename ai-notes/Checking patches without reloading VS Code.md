@@ -2,13 +2,13 @@
 
 ## Dry runs
 
-- Load the patcher with `importlib.machinery.SourceFileLoader` and call `apply_patterns` for each feature in `patterns(True)[FILE]` on the text of `FILE.orig-font`, without writing anything.
+- Load the patcher with `importlib.machinery.SourceFileLoader` and without writing anything, apply the patterns to the text of `FILE.orig-font` like `patch_file` does: `for name, entries in patterns(True)[FILE].items(): text, problems = apply_patterns(name, text, entries)`.
 - Take the pristine text from the `.orig-font` file whenever it exists, not from the live file (and if the backup itself is in doubt, as with the Syncthing case in "Working in this repo", from a freshly downloaded VSIX): the user can run `~/bin/fix-vscode-server` in the middle of a session, and it runs the patcher from this working tree, uncommitted edits included. On 2026-12-08, the live 2.1.339 directory got patched that way during a session that was still comparing against its "pristine" files.
 
 ## CSS, in headless Chrome
 
 - Find a component's CSS-module map in `index.js` (`var x={foo:"foo_HASH",...}`; in 2.1.339, and for some maps still in 2.1.348, inside a lazy initializer, `var y=M(()=>{x={...}})`). Check the font-size of every ancestor container (one rule can be fine in one container and tiny in another, e.g. the 1.1em permission prompt vs. the 1em tool body), and scope a fix to its container. Hashes change per version, so write HASH for them in `add_rules`, and capture them in other regexes.
-- To check a rewrite of the patterns that shouldn't change the CSS, load the old and the new patched `index.css` in two `<style>` elements, and diff the `cssText` of their `document.styleSheets[n].cssRules` (with nested rules written out). This ignores whitespace and minification.
+- To check a rewrite of the patterns that shouldn't change the CSS, load the old and the new patched `index.css` in two `<style>` elements, and diff the `cssText` of their `document.styleSheets[n].cssRules` (with nested rules written out). This ignores minification, except for spaces inside `var()`, `calc()` and `color-mix()`.
 - Build a mock DOM with the real CSS and print `getComputedStyle` values with `google-chrome-stable --headless=new --dump-dom`. Copy `index.css(.orig-font)` to a `.css` name first: Chrome won't apply a stylesheet with the `.orig-font` extension.
 - Mock-DOM pitfalls: wrap chat mocks in `.chatContainer_<hash>`, which sets the chat's line-height of 1.5 (without it, line-height effects are invisible), and replies in `[data-testid=assistant-message]`. The webview CSS makes body `display:flex`, so give the mock body `display:block`, or a long sibling squeezes the mock to nothing.
 - `--force-device-scale-factor=N --screenshot`, with N the client's display scale (measure it from a screenshot) and the real patched CSS, reproduced a client screenshot exactly; good for checking spacing before the user reloads. Headless Chrome draws 15px classic scrollbars unless `--hide-scrollbars` is passed.

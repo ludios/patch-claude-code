@@ -42,7 +42,7 @@ What changes for the user:
 
 Each feature has a function that returns its patterns for all the files that it changes, such as
 fold_rows(). The constants and functions that only one feature uses come right before its function.
-patterns() lists the features.
+patterns() lists the features. The patterns for a file that this script adds are in CREATED_FILES.
 
 The extension has two looks, chosen by its claudeCode.newLook setting. These patches are made for
 the old look, which is the default, but the extension can switch a new installation to the new look
@@ -182,8 +182,7 @@ def add_rules(css: str, *, after: str | None = None, instead_of: str | None = No
 	return Pattern(regex, replacement)
 
 
-EDITOR_SIZE   = "var(--vscode-editor-font-size,12px)"
-EDITOR_FAMILY = "var(--vscode-editor-font-family)"
+EDITOR_SIZE = "var(--vscode-editor-font-size,12px)"
 
 # CSS declarations that give an element the x-height of the text around it, even if the two fonts
 # differ. In font-size, 1ex is the x-height of the parent's font. With font-size-adjust:.5, the
@@ -192,6 +191,8 @@ EDITOR_FAMILY = "var(--vscode-editor-font-family)"
 # In a line of text, such an element also needs line-height:1, or it can make the line taller.
 PARENT_X_HEIGHT = "font-size:2ex;font-size-adjust:.5"
 
+
+EDITOR_FAMILY = "var(--vscode-editor-font-family)"
 
 # An option for a Monaco editor: the editor's font family, read from its CSS variable when the
 # Monaco editor is created.
