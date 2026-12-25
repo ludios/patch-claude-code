@@ -517,19 +517,20 @@ def long_chats() -> Feature:
 			# half the chat's height if the button is in view, to show what was added. That would
 			# move a reopened chat away from its end if little was said since the compaction, and
 			# the chat would stop following new output.
-			Pattern((r"(function ID\(\{session:(ID),before:(ID),scrollerRef:ID,endRef:ID,"
-			         r"scrolledAwayRef:ID\}\)\{let )((ID)=(ID)\(null\),"
-			         r"(?:(?!function ID\(\{)[\s\S])*?,ID=)"
-			         r"(ID)>0\?Math\.max\(0,ID\.clientHeight/2-\7\):0"
-			         r'(,(?:(?!function ID\(\{)[\s\S])*?async function (ID)\(\)\{ID\(\{before:\3,state:"loading"\}\);'
-			         r'[^{}]*(?:\{[^{}]*\}[^{}]*)*\}return ID\("div",\{ref:)\5'
+			Pattern((r"(?P<head>function ID\(\{session:(?P<session>ID),before:(?P<before>ID),scrollerRef:ID,endRef:ID,"
+			         r"scrolledAwayRef:ID\}\)\{let )"
+			         r"(?P<until_scroll>(?P<container_ref>ID)=(?P<use_ref>ID)\(null\),(?:(?!function ID\(\{)[\s\S])*?,ID=)"
+			         r"(?P<in_view>ID)>0\?Math\.max\(0,ID\.clientHeight/2-(?P=in_view)\):0"
+			         r"(?P<until_ref>,(?:(?!function ID\(\{)[\s\S])*?"
+			         r'async function (?P<load>ID)\(\)\{ID\(\{before:(?P=before),state:"loading"\}\);'
+			         r'[^{}]*(?:\{[^{}]*\}[^{}]*)*\}return ID\("div",\{ref:)(?P=container_ref)'
 			         r"(?=,className:ID\.olderMessages,)"),
-			        r"\1pccTried=\6(new Map),\g<4>0\8(pccNode)=>{"
-			        r"\5.current=pccNode;"
-			        r"let pccFirst=\2.messages.peek()[0];"
-			        r"if(pccNode&&pccTried.current.get(\3)!==pccFirst){"
-			        r"pccTried.current.set(\3,pccFirst);"
-			        r"setTimeout(\9)}}"),
+			        r"\g<head>pccTried=\g<use_ref>(new Map),\g<until_scroll>0\g<until_ref>(pccNode)=>{"
+			        r"\g<container_ref>.current=pccNode;"
+			        r"let pccFirst=\g<session>.messages.peek()[0];"
+			        r"if(pccNode&&pccTried.current.get(\g<before>)!==pccFirst){"
+			        r"pccTried.current.set(\g<before>,pccFirst);"
+			        r"setTimeout(\g<load>)}}"),
 		],
 	}
 
@@ -759,10 +760,12 @@ def tool_cells() -> Feature:
 			# The component already has an effect that reads the cell's ref, to make a clipped cell
 			# clickable. The counting effect goes right before it, uses the same hook, and runs
 			# again whenever the component gets new children.
-			Pattern((r"(function ID\(\{onOpen:ID,alwaysOpens:ID,(?:ID:ID,)*children:(ID)\}\)\{"
-			         r"let (ID)=ID\(null\),[^;]*;return )(ID)"
-			         r"(\(\(\)=>\{let ID=\3\.current;.*?\{ref:\3,className:ID\.toolBodyRowContent)(?=,)"),
-			        r"\1\4(" + count_hidden_lines(r"\3.current") + r",[\2]),\4\5" + '+" pccCounted"'),
+			Pattern((r"(?P<head>function ID\(\{onOpen:ID,alwaysOpens:ID,(?:ID:ID,)*children:(?P<children>ID)\}\)\{"
+			         r"let (?P<cell_ref>ID)=ID\(null\),[^;]*;return )"
+			         r"(?P<use_effect>ID)(?P<until_class>\(\(\)=>\{let ID=(?P=cell_ref)\.current;.*?"
+			         r"\{ref:(?P=cell_ref),className:ID\.toolBodyRowContent)(?=,)"),
+			        r"\g<head>\g<use_effect>(" + count_hidden_lines(r"\g<cell_ref>.current") + r",[\g<children>]),"
+			        r"\g<use_effect>\g<until_class>" + '+" pccCounted"'),
 		],
 	}
 
@@ -888,12 +891,14 @@ def fold_rows() -> Feature:
 				# Draw the summaries right before the fold row's last child, the chevron. `calls`
 				# has only the main thread's tool calls, whereas the number in the row's label also
 				# counts those of subagents.
-				Pattern((r"(function ID\(\{)(fold:(ID),isExpanded:(ID),(?:(?!function )[\s\S])*?"
+				Pattern((r"(?P<head>function ID\(\{)"
+				         r"(?P<until_chevron>fold:(?P<fold>ID),isExpanded:(?P<is_expanded>ID),(?:(?!function )[\s\S])*?"
 				         r'"data-testid":"focus-fold-row"(?:(?!function )[\s\S])*?)'
-				         r"((ID)\(\)\?(ID)\(ID,\{\}\):\4\?)"),
-				        r'\1pccContext,\2!\6()&&!\4&&\3.calls.length>0&&\7("span",{"data-pcc-calls":"",'
-				        r'children:\7("bdi",{dir:"ltr",'
-				        r'children:\3.calls.map((call)=>pccSummary(call.content,pccContext)).join(" ▸ ")})}),\5'),
+				         r"(?P<chevron>(?P<is_new_look>ID)\(\)\?(?P<jsx>ID)\(ID,\{\}\):(?P=is_expanded)\?)"),
+				        r"\g<head>pccContext,\g<until_chevron>"
+				        r"!\g<is_new_look>()&&!\g<is_expanded>&&\g<fold>.calls.length>0&&"
+				        r'\g<jsx>("span",{"data-pcc-calls":"",children:\g<jsx>("bdi",{dir:"ltr",'
+				        r'children:\g<fold>.calls.map((call)=>pccSummary(call.content,pccContext)).join(" ▸ ")})}),\g<chevron>'),
 			],
 		],
 	}
@@ -1055,12 +1060,11 @@ def commit_links() -> Feature:
 			# When the user clicks a commit link, stop the event, as upstream does for a file link,
 			# and ask the extension to open the address (see openURL in extension.js). Upstream
 			# leaves other links to VS Code's webview host, which ignores unknown schemes.
-			#
-			# The first four parameters of this function are the event, the address, the file opener
-			# and the platform.
-			Pattern((r"(function ID\((ID),(ID),(ID),(ID)(?:,ID)*\)\{if\(!\3\)return;)"
-			         r"(?=if\(ID\(\3,\5\)\)\{(ID)\(\2\);)"),
-			        r"\1if(\3.startsWith(" + scheme + r")){\6(\2);\4?.openURL?.(\3);return}"),
+			Pattern((r"(?P<head>function ID\((?P<event>ID),(?P<address>ID),(?P<file_opener>ID),(?P<platform>ID)(?:,ID)*\)\{"
+			         r"if\(!(?P=address)\)return;)"
+			         r"(?=if\(ID\((?P=address),(?P=platform)\)\)\{(?P<stop_event>ID)\((?P=event)\);)"),
+			        r"\g<head>if(\g<address>.startsWith(" + scheme + r")){"
+			        r"\g<stop_event>(\g<event>);\g<file_opener>?.openURL?.(\g<address>);return}"),
 
 			# Give that file opener an openURL, which sends the address to the extension like the
 			# app's own openURL.
@@ -1297,15 +1301,16 @@ def thinking_tokens() -> Feature:
 				# and the useLayoutEffect that it uses to correct the scrolling.
 				Pattern(r"(durationMillis:(ID)\.durationMillis,liveThinkingTokenEstimate:ID)(?=\})",
 				        r"\1,pccThinkingTokens:\2.pccThinkingTokens"),
-				Pattern((r"(isCurrentlyThinking:ID,durationMillis:ID,liveThinkingTokenEstimate:ID)\}\)\{"
-				         r"(let\[ID,ID\]=(ID)\(!1\),[^;]*,(ID)=ID\(null\);"
-				         r"(ID)\(\(\)=>\{let ID=\4\.current;(?:(?!function )[\s\S])*?)"
-				         r"(ID&&(ID)\?(ID)\(ID,\{estimate:\7\}\)):null"
-				         r'(?=;if\(!ID\)return ID\("div",\{className:`\$\{(ID)\.thinking\})'),
-				        r"\1,pccThinkingTokens:pccSignal}){"
-				        r"let[pccTokens,pccSetTokens]=\3(()=>pccSignal?.peek());"
-				        r"\5(()=>pccSignal?.subscribe(pccSetTokens),[pccSignal]);"
-				        r'\2\6:pccTokens>0?\8("span",{className:\9.thinkingTokenCount,'
+				Pattern((r"(?P<props>isCurrentlyThinking:ID,durationMillis:ID,liveThinkingTokenEstimate:ID)\}\)\{"
+				         r"(?P<until_estimate>let\[ID,ID\]=(?P<use_state>ID)\(!1\),[^;]*,(?P<scroll_ref>ID)=ID\(null\);"
+				         r"(?P<use_layout_effect>ID)\(\(\)=>\{let ID=(?P=scroll_ref)\.current;(?:(?!function )[\s\S])*?)"
+				         r"(?P<live_estimate>ID&&(?P<estimate>ID)\?(?P<jsx>ID)\(ID,\{estimate:(?P=estimate)\}\)):null"
+				         r'(?=;if\(!ID\)return ID\("div",\{className:`\$\{(?P<classes>ID)\.thinking\})'),
+				        r"\g<props>,pccThinkingTokens:pccSignal}){"
+				        r"let[pccTokens,pccSetTokens]=\g<use_state>(()=>pccSignal?.peek());"
+				        r"\g<use_layout_effect>(()=>pccSignal?.subscribe(pccSetTokens),[pccSignal]);"
+				        r"\g<until_estimate>\g<live_estimate>"
+				        r':pccTokens>0?\g<jsx>("span",{className:\g<classes>.thinkingTokenCount,'
 				        r'title:"The API’s count of the thinking tokens in this whole response",'
 				        r"children:` · ${pccTokens.toLocaleString()} tokens`}):null"),
 			],
@@ -1540,19 +1545,23 @@ def background_tasks() -> Feature:
 				#   component.
 				# - Upstream's own line about background tasks ("1 task still running · Claude will
 				#   continue when it finishes") is hidden, because it counts the same tasks.
-				Pattern((r"(let (?:(?:[^;{}()]|\{[^{}]*\}|\([^()]*\))*?,)?(ID)=((ID)\.visiblyBusy\.value)"
-				         r"&&([^,;]*?\.permissionRequests\.value\.length[^,;]*?&&!\4\.userDialogRequests\.value\.length))"
-				         r"(,(ID)=[^,;]*?:ID\.spinnerRow,"
-				         r'ID=ID\("div",\{className:\7,children:\[ID\("div",\{)'
-				         r"(children:\[)\2(&&\(\4\.engineSurface)"
-				         r"(\?[^;]*?:ID\(ID,\{permissionMode:[^{}]*)(\}\)\),)"
-				         r"(?=ID\(ID,\{session:\4,context:ID,messages:ID\}\)\]\}\),)"
-				         r"(?=(?:(?!onOpenAgentMap:).){0,10000}onOpenAgentMap:(ID)[,}])"),
-				        r"\1,pccLabel=!\3&&(\5)&&!\4.context.hostUnresponsive.value&&!\4.heldElsewhere.value"
-				        r"&&(" + TASKS_LABEL + r")(\4.pccTasks.value)\6"
+				Pattern((r"(?P<flag_declaration>let (?:(?:[^;{}()]|\{[^{}]*\}|\([^()]*\))*?,)?"
+				         r"(?P<flag>ID)=(?P<is_busy>(?P<session>ID)\.visiblyBusy\.value)&&"
+				         r"(?P<nothing_waits>[^,;]*?\.permissionRequests\.value\.length[^,;]*?"
+				         r"&&!(?P=session)\.userDialogRequests\.value\.length))"
+				         r"(?P<until_props>,(?P<row_class>ID)=[^,;]*?:ID\.spinnerRow,"
+				         r'ID=ID\("div",\{className:(?P=row_class),children:\[ID\("div",\{)'
+				         r"children:\[(?P=flag)&&\((?P=session)\.engineSurface"
+				         r"(?P<spinners>\?[^;]*?:ID\(ID,\{permissionMode:[^{}]*)\}\)\),"
+				         r"(?=ID\(ID,\{session:(?P=session),context:ID,messages:ID\}\)\]\}\),)"
+				         r"(?=(?:(?!onOpenAgentMap:).){0,10000}onOpenAgentMap:(?P<open_agent_map>ID)[,}])"),
+				        r"\g<flag_declaration>,pccLabel=!\g<is_busy>&&(\g<nothing_waits>)"
+				        r"&&!\g<session>.context.hostUnresponsive.value&&!\g<session>.heldElsewhere.value"
+				        r"&&(" + TASKS_LABEL + r")(\g<session>.pccTasks.value)\g<until_props>"
 				        r'...(pccLabel&&{"data-pcc-tasks":"",title:pccLabel+" · Click to open the agent map",'
-				        r"onClick:()=>\g<12>()}),"
-				        r"\8(\2||pccLabel)\9&&!pccLabel\g<10>,label:pccLabel||void 0\g<11>!pccLabel&&"),
+				        r"onClick:()=>\g<open_agent_map>()}),"
+				        r"children:[(\g<flag>||pccLabel)&&(\g<session>.engineSurface&&!pccLabel"
+				        r"\g<spinners>,label:pccLabel||void 0})),!pccLabel&&"),
 			],
 		],
 		"extension.js": [
