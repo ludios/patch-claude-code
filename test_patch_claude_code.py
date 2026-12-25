@@ -186,6 +186,12 @@ def test_pattern_is_applied_only_with_the_expected_number_of_matches() -> None:
 	assert patcher.apply_patterns("t.js", "a;a;", [sweep]) == ("b;b;", [])
 
 
+def test_id_in_a_regex_stands_for_a_minified_name() -> None:
+	pattern = patcher.Pattern(r"let (ID)=IDLE", r"\1")
+	assert patcher.apply_patterns("t.js", "let a$1=IDLE;", [pattern]) == ("a$1;", [])
+	assert patcher.apply_patterns("t.js", "let a.b=IDLE;", [pattern]) == ("let a.b=IDLE;", ["t.js: no match for /let (ID)=IDLE/"])
+
+
 def test_pattern_with_too_many_matches_is_shown_and_kept_from_the_rest_of_its_group() -> None:
 	twice = patcher.Pattern(r"a", "bb")
 	after = patcher.Pattern(r"b", "c")

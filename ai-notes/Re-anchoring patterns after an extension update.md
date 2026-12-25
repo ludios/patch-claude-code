@@ -27,7 +27,6 @@
 5. After the patcher succeeds, compare how often each pattern matches in the old and the new version; a sweep whose count jumps deserves a look. This Python code, run in the repo, prints the patterns whose counts differ between the two newest versions (both must have been patched once):
 
    ```python
-   import re
    import runpy
    patcher = runpy.run_path("patch-claude-code")
    dirs = [d for d in patcher["extension_dirs"]() if (d / "package.json").is_file()][-2:]
@@ -35,7 +34,7 @@
        texts = [(d / (rel + ".orig-font")).read_text(encoding="utf-8") for d in dirs]
        entries = [entry for file_patterns in features.values() for entry in file_patterns]
        for pattern in (p for entry in entries for p in (entry if isinstance(entry, list) else [entry])):
-           texts, counts = zip(*(re.subn(pattern.regex, pattern.replacement, text) for text in texts))
+           texts, counts = zip(*(pattern.compiled().subn(pattern.replacement, text) for text in texts))
            if len(set(counts)) > 1:
                print(rel, *counts, pattern.regex)
    ```

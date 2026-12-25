@@ -112,10 +112,16 @@ class Pattern:
 
 	`regex` must match exactly once. With `sweep`, which is for a change to every place of some
 	kind, it must match at least once. apply_patterns leaves out a pattern that matches any other
-	number of times."""
+	number of times.
+
+	In `regex`, ID stands for any name in minified JS, such as that of a variable or a function."""
 	regex:       str
 	replacement: Replacement
 	sweep:       bool = False
+
+	def compiled(self) -> re.Pattern[str]:
+		"""Return `regex`, compiled, with ID replaced by a regex for such names."""
+		return re.compile(re.sub(r"\bID\b", lambda match: r"[\w$]+", self.regex))
 
 
 # Patterns that depend on each other, such as one that adds a variable and others that read it.
@@ -238,7 +244,7 @@ def monospace_font() -> Feature:
 			#
 			# The regex starts at createDiffEditor, because the options near fontSize change between
 			# versions.
-			Pattern(r'(createDiffEditor\([\w.]+,\{[^;]*?fontSize:[\w$]+\(\))(?=[,}])',
+			Pattern(r'(createDiffEditor\([\w.]+,\{[^;]*?fontSize:ID\(\))(?=[,}])',
 			        r"\1," + MONACO_FONT_FAMILY, sweep=True),
 		],
 		"extension.js": [
@@ -460,12 +466,12 @@ def prompts() -> Feature:
 			# Let each prompt scroll away with its turn, instead of staying pinned to the top of the
 			# chat. Without the stickyHeader class, the row also loses its height cap of 40vh, and
 			# scrolling something into view no longer leaves room for it.
-			Pattern(r'\$\{[\w$]+\?[\w$]+\.stickyHeader:""\}',
+			Pattern(r'\$\{ID\?ID\.stickyHeader:""\}',
 			        ""),
 
 			# Stop a click on a prompt from scrolling the chat back to the start of the turn.
 			# Upstream has that for a prompt that is pinned while its turn scrolls by.
-			Pattern(r"return [\w$]+\?\{onMouseDownCapture:[\w$]+,onClick:[\w$]+\}:\{\}",
+			Pattern(r"return ID\?\{onMouseDownCapture:ID,onClick:ID\}:\{\}",
 			        "return{}"),
 
 			# Show prompts and slash-command echoes in full. Upstream cuts them to 60px, with a
@@ -474,8 +480,8 @@ def prompts() -> Feature:
 			# A component that collapses content taller than its maxHeight does that. The assignment
 			# inside the component covers every maxHeight that it is given. Only calls of module
 			# initializers, such as `A();`, can come between the CSS-module map and the component.
-			Pattern((r'(expandableContainer:"expandableContainer_[\w-]+"[^}]*\};(?:[\w$]+\(\);)*'
-			         r"function [\w$]+\(\{children:[\w$]+,maxHeight:([\w$]+)=\d+(?:,[\w$]+:[\w$]+)*\}\)\{)"),
+			Pattern((r'(expandableContainer:"expandableContainer_[\w-]+"[^}]*\};(?:ID\(\);)*'
+			         r"function ID\(\{children:ID,maxHeight:(ID)=\d+(?:,ID:ID)*\}\)\{)"),
 			        r"\1\2=1/0;"),
 		],
 	}
@@ -491,7 +497,7 @@ def long_chats() -> Feature:
 			# Above that, upstream drops older rows of each kind that has too many. If prompts,
 			# replies or notices are among them, there is a "Show older messages" button. If only
 			# tool calls and thoughts are, the old look doesn't show that anything is missing.
-			Pattern(r"if\(([\w$]+)\.length<=[\w$]+\)(?=return\{messages:\1,removedIndices:\[\]\};)",
+			Pattern(r"if\((ID)\.length<=ID\)(?=return\{messages:\1,removedIndices:\[\]\};)",
 			        ""),
 
 			# Load the messages from before the last compaction when a chat is reopened. Upstream
@@ -511,13 +517,13 @@ def long_chats() -> Feature:
 			# half the chat's height if the button is in view, to show what was added. That would
 			# move a reopened chat away from its end if little was said since the compaction, and
 			# the chat would stop following new output.
-			Pattern((r"(function [\w$]+\(\{session:([\w$]+),before:([\w$]+),scrollerRef:[\w$]+,endRef:[\w$]+,"
-			         r"scrolledAwayRef:[\w$]+\}\)\{let )(([\w$]+)=([\w$]+)\(null\),"
-			         r"(?:(?!function [\w$]+\(\{)[\s\S])*?,[\w$]+=)"
-			         r"([\w$]+)>0\?Math\.max\(0,[\w$]+\.clientHeight/2-\7\):0"
-			         r'(,(?:(?!function [\w$]+\(\{)[\s\S])*?async function ([\w$]+)\(\)\{[\w$]+\(\{before:\3,state:"loading"\}\);'
-			         r'[^{}]*(?:\{[^{}]*\}[^{}]*)*\}return [\w$]+\("div",\{ref:)\5'
-			         r"(?=,className:[\w$]+\.olderMessages,)"),
+			Pattern((r"(function ID\(\{session:(ID),before:(ID),scrollerRef:ID,endRef:ID,"
+			         r"scrolledAwayRef:ID\}\)\{let )((ID)=(ID)\(null\),"
+			         r"(?:(?!function ID\(\{)[\s\S])*?,ID=)"
+			         r"(ID)>0\?Math\.max\(0,ID\.clientHeight/2-\7\):0"
+			         r'(,(?:(?!function ID\(\{)[\s\S])*?async function (ID)\(\)\{ID\(\{before:\3,state:"loading"\}\);'
+			         r'[^{}]*(?:\{[^{}]*\}[^{}]*)*\}return ID\("div",\{ref:)\5'
+			         r"(?=,className:ID\.olderMessages,)"),
 			        r"\1pccTried=\6(new Map),\g<4>0\8(pccNode)=>{"
 			        r"\5.current=pccNode;"
 			        r"let pccFirst=\2.messages.peek()[0];"
@@ -753,9 +759,9 @@ def tool_cells() -> Feature:
 			# The component already has an effect that reads the cell's ref, to make a clipped cell
 			# clickable. The counting effect goes right before it, uses the same hook, and runs
 			# again whenever the component gets new children.
-			Pattern((r"(function [\w$]+\(\{onOpen:[\w$]+,alwaysOpens:[\w$]+,(?:[\w$]+:[\w$]+,)*children:([\w$]+)\}\)\{"
-			         r"let ([\w$]+)=[\w$]+\(null\),[^;]*;return )([\w$]+)"
-			         r"(\(\(\)=>\{let [\w$]+=\3\.current;.*?\{ref:\3,className:[\w$]+\.toolBodyRowContent)(?=,)"),
+			Pattern((r"(function ID\(\{onOpen:ID,alwaysOpens:ID,(?:ID:ID,)*children:(ID)\}\)\{"
+			         r"let (ID)=ID\(null\),[^;]*;return )(ID)"
+			         r"(\(\(\)=>\{let ID=\3\.current;.*?\{ref:\3,className:ID\.toolBodyRowContent)(?=,)"),
 			        r"\1\4(" + count_hidden_lines(r"\3.current") + r",[\2]),\4\5" + '+" pccCounted"'),
 		],
 	}
@@ -869,22 +875,22 @@ def fold_rows() -> Feature:
 				# Add CALL_SUMMARY, as pccSummary, right after the function that makes a tool call's
 				# header from its tool_use block and the app context. In the new look, that function
 				# calls `step` instead of `header` for one kind of tool.
-				Pattern((r"function ([\w$]+)\(([\w$]+),([\w$]+)\)\{let ([\w$]+)=[\w$]+\(\2,\3\);"
-				         r"return (?:[\w$]+\(\)&&\4 instanceof [\w$]+\?\4\.step\(\2\.input\):)?"
+				Pattern((r"function (ID)\((ID),(ID)\)\{let (ID)=ID\(\2,\3\);"
+				         r"return (?:ID\(\)&&\4 instanceof ID\?\4\.step\(\2\.input\):)?"
 				         r"\4\.header\(\3,\2\.input\)\}"),
 				        lambda match: match[0] + "function pccSummary" + CALL_SUMMARY.replace("HEADER", match[1])),
 
 				# Pass the app context to the fold row, which needs it to summarize the tool calls.
-				Pattern((r"(\{fold:[\w$]+,isExpanded:[\w$]+,)"
-				         r"(?=focusFallbackRef:(?:(?!function )[\s\S])*?onOpenUrl:([\w$]+)\.openURL\})"),
+				Pattern((r"(\{fold:ID,isExpanded:ID,)"
+				         r"(?=focusFallbackRef:(?:(?!function )[\s\S])*?onOpenUrl:(ID)\.openURL\})"),
 				        r"\1pccContext:\2,"),
 
 				# Draw the summaries right before the fold row's last child, the chevron. `calls`
 				# has only the main thread's tool calls, whereas the number in the row's label also
 				# counts those of subagents.
-				Pattern((r"(function [\w$]+\(\{)(fold:([\w$]+),isExpanded:([\w$]+),(?:(?!function )[\s\S])*?"
+				Pattern((r"(function ID\(\{)(fold:(ID),isExpanded:(ID),(?:(?!function )[\s\S])*?"
 				         r'"data-testid":"focus-fold-row"(?:(?!function )[\s\S])*?)'
-				         r"(([\w$]+)\(\)\?([\w$]+)\([\w$]+,\{\}\):\4\?)"),
+				         r"((ID)\(\)\?(ID)\(ID,\{\}\):\4\?)"),
 				        r'\1pccContext,\2!\6()&&!\4&&\3.calls.length>0&&\7("span",{"data-pcc-calls":"",'
 				        r'children:\7("bdi",{dir:"ltr",'
 				        r'children:\3.calls.map((call)=>pccSummary(call.content,pccContext)).join(" ▸ ")})}),\5'),
@@ -954,14 +960,14 @@ def questions() -> Feature:
 			#
 			# A read-only option doesn't have a click handler, and an option without a preview
 			# doesn't have a pointing handler.
-			Pattern((r'(\{className:`\$\{[\w$]+\.option\} [^`]*`,[^{}]*?\?"checkbox":"radio",[^{}]*?,)'
-			         r'onClick:([\w$]+),onMouseEnter:([\w$]+)(?=[,}])'),
+			Pattern((r'(\{className:`\$\{ID\.option\} [^`]*`,[^{}]*?\?"checkbox":"radio",[^{}]*?,)'
+			         r'onClick:(ID),onMouseEnter:(ID)(?=[,}])'),
 			        r"\1...(" + SELECTABLE_CLICK + r")(\2),"
 			        r"onMouseEnter:\3&&((event)=>event.buttons===0&&\3(event))"),
 
 			# Let the user select the text of an AskUserQuestion prompt's question tabs without
 			# switching questions or unfolding a folded prompt (see SELECTABLE_CLICK).
-			Pattern((r'(\{className:`\$\{[\w$]+\.navTab\} [^`]*`,(?:[^{}]|\{[^{}]*\})*?)'
+			Pattern((r'(\{className:`\$\{ID\.navTab\} [^`]*`,(?:[^{}]|\{[^{}]*\})*?)'
 			         r'onClick:(\(\)=>\{(?:[^{}]|\{[^{}]*\})*\})(?=,children:)'),
 			        r"\1...(" + SELECTABLE_CLICK + r")(\2)"),
 
@@ -980,8 +986,8 @@ def questions() -> Feature:
 			# The regex allows only a ref, a role, a class and empty spreads before the children. An
 			# update that adds a tabIndex or a style there would override ours, so the pattern has
 			# to fail then.
-			Pattern((r'(?<=\{)(?=(?:(?:ref:[\w$]+|role:[^,{}]+|\.\.\.\{\}),)*'
-			         r'className:`\$\{[\w$]+\.questionsContainer\} [^`]*`,(?:\.\.\.\{\},)*children:)'),
+			Pattern((r'(?<=\{)(?=(?:(?:ref:ID|role:[^,{}]+|\.\.\.\{\}),)*'
+			         r'className:`\$\{ID\.questionsContainer\} [^`]*`,(?:\.\.\.\{\},)*children:)'),
 			        'tabIndex:-1,style:{outline:"none"},'),
 		],
 	}
@@ -1030,7 +1036,7 @@ def commit_links() -> Feature:
 			# This wraps the function that chooses the markdown component's remark plugins and URL
 			# transform, and adds COMMIT_LINKS's plugin at the end in "live" mode. In "text" mode, a
 			# link is shown as its text and its address, so commit IDs stay as they are.
-			Pattern((r'(?<=;)function ([\w$]+)(\(([\w$]+),([\w$]+)\))\{'
+			Pattern((r'(?<=;)function (ID)(\((ID),(ID)\))\{'
 			         r'(?=return \3==="live"&&\4==="windows"\?\{remarkPlugins:)'),
 			        lambda match: f"var pccCommitLinks=({script})({scheme});"
 			                      f"function {match[1]}{match[2]}{{let pccOptions={match[1]}_pcc{match[2]};"
@@ -1042,8 +1048,8 @@ def commit_links() -> Feature:
 			# Keep react-markdown from erasing the addresses of commit links. Its default URL
 			# transform empties every address whose scheme isn't http, https, mailto, irc, ircs or
 			# xmpp.
-			Pattern((r'(function [\w$]+\(([\w$]+)\)\{)(?=let [\w$]+=\2\.indexOf\(":"\),[\w$]+=\2\.indexOf\("\?"\),'
-			         r'[\w$]+=\2\.indexOf\("#"\),[\w$]+=\2\.indexOf\("/"\);)'),
+			Pattern((r'(function ID\((ID)\)\{)(?=let ID=\2\.indexOf\(":"\),ID=\2\.indexOf\("\?"\),'
+			         r'ID=\2\.indexOf\("#"\),ID=\2\.indexOf\("/"\);)'),
 			        r"\1if(\2.startsWith(" + scheme + r"))return \2;"),
 
 			# When the user clicks a commit link, stop the event, as upstream does for a file link,
@@ -1052,13 +1058,13 @@ def commit_links() -> Feature:
 			#
 			# The first four parameters of this function are the event, the address, the file opener
 			# and the platform.
-			Pattern((r"(function [\w$]+\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)(?:,[\w$]+)*\)\{if\(!\3\)return;)"
-			         r"(?=if\([\w$]+\(\3,\5\)\)\{([\w$]+)\(\2\);)"),
+			Pattern((r"(function ID\((ID),(ID),(ID),(ID)(?:,ID)*\)\{if\(!\3\)return;)"
+			         r"(?=if\(ID\(\3,\5\)\)\{(ID)\(\2\);)"),
 			        r"\1if(\3.startsWith(" + scheme + r")){\6(\2);\4?.openURL?.(\3);return}"),
 
 			# Give that file opener an openURL, which sends the address to the extension like the
 			# app's own openURL.
-			Pattern(r"(?<=fileOpener=\{)(?=open:\(([\w$]+),([\w$]+)\)=>\{let ([\w$]+)=this\.comms\.connection\.value;)",
+			Pattern(r"(?<=fileOpener=\{)(?=open:\((ID),(ID)\)=>\{let (ID)=this\.comms\.connection\.value;)",
 			        "openURL:(url)=>{this.comms.connection.value?.openURL(url)},"),
 
 			# Have "Copy Link" in a commit link's right-click menu copy just the commit ID. The
@@ -1066,8 +1072,8 @@ def commit_links() -> Feature:
 			#
 			# This changes only the webview's own menu. The new look opens VS Code's context menu
 			# instead, whose "Copy Link" still copies the whole address.
-			Pattern((r'(function ([\w$]+)\(\)\{navigator\.clipboard\.writeText\()([\w$]+)'
-			         r'(?=\),[\w$]+\(\)\}return [\w$]+\("div",\{ref:[\w$]+,className:[\w$]+\.contextMenu,'
+			Pattern((r'(function (ID)\(\)\{navigator\.clipboard\.writeText\()(ID)'
+			         r'(?=\),ID\(\)\}return ID\("div",\{ref:ID,className:ID\.contextMenu,'
 			         r'[^;]*?onClick:\2,children:[^,;]*?"Copy [Ll]ink")'),
 			        r"\1\3.startsWith(" + scheme + r")?\3.slice(" + str(len(COMMIT_SCHEME)) + r"):\3"),
 		],
@@ -1079,7 +1085,7 @@ def commit_links() -> Feature:
 			# A confined extension (only on macOS, under some managed settings) leaves the link to
 			# upstream's code, which then refuses every address that isn't https. isConfined exists
 			# only from 2.1.332 on.
-			Pattern(r"(async openURL\(([\w$]+)(?:,[\w$]+)*\)\{)",
+			Pattern(r"(async openURL\((ID)(?:,ID)*\)\{)",
 			        lambda match: f"{match[1]}if(!this.isConfined?.()&&{match[2]}.startsWith({scheme}))"
 			                      f'return({script})({scheme}).open(require("vscode"),this.cwd,{match[2]});'),
 		],
@@ -1107,14 +1113,14 @@ def copied_markdown() -> Feature:
 				# The listener makes the copy's text/html and text/plain from the selected elements
 				# that are shown. It leaves out buttons, keeps the lists, tables and code blocks
 				# around the selection, and puts each formula's TeX in place of the formula.
-				Pattern((r"if\([\w$]+\.length===0\)return null;"
-				         r"(?=let [\w$]+=[\w$]+\.commonAncestorContainer,[\w$]+=[\w$]+\.toString\(\)\.trim\(\)===)"),
+				Pattern((r"if\(ID\.length===0\)return null;"
+				         r"(?=let ID=ID\.commonAncestorContainer,ID=ID\.toString\(\)\.trim\(\)===)"),
 				        ""),
 
 				# Add that listener when the webview starts, not only once math rendering is loaded.
 				# The call goes right before the listener's function declaration, which is hoisted.
 				# When upstream adds the same listener later, nothing happens.
-				Pattern((r"(?<=\})(?=function ([\w$]+)\(([\w$]+)\)\{let ([\w$]+)=document\.getSelection\(\);"
+				Pattern((r"(?<=\})(?=function (ID)\((ID)\)\{let (ID)=document\.getSelection\(\);"
 				         r"if\(!\2\.clipboardData\|\|!\3\|\|\3\.isCollapsed)"),
 				        r'document.addEventListener("copy",\1);'),
 
@@ -1123,7 +1129,7 @@ def copied_markdown() -> Feature:
 				# COPY_AS_MARKDOWN goes right after the markdown component's CSS-module map, at the
 				# top level of the module, so it runs when the webview starts. It gets a selector
 				# for the component's root, and COMMIT_SCHEME to recognize commit links.
-				Pattern(r'(var [\w$]+=\{root:"root_([\w-]+)",[^}]*codeBlockWrapper:[^}]*\};)',
+				Pattern(r'(var ID=\{root:"root_([\w-]+)",[^}]*codeBlockWrapper:[^}]*\};)',
 				        lambda match: match[1] + script + '(".root_' + match[2] + '",' + scheme + ');'),
 			],
 		],
@@ -1199,9 +1205,9 @@ def context_usage() -> Feature:
 			#
 			# The pie's props can hold a spread of an object literal, and the clock can be shown
 			# only in the old look (`isNewLook()?null:clock`).
-			Pattern((r"(([\w$]+)\([\w$]+,\{usedTokens:([\w$]+)\.usageData\.value\.totalTokens,"
-			         r"(?:[^{}]|\{[^{}]*\})*?buttonClassName:([\w$]+)\.usageButtonV2\}\),"
-			         r"(?:[\w$]+\(\)\?null:)?\2\([\w$]+,\{session:\3\}\))"),
+			Pattern((r"((ID)\(ID,\{usedTokens:(ID)\.usageData\.value\.totalTokens,"
+			         r"(?:[^{}]|\{[^{}]*\})*?buttonClassName:(ID)\.usageButtonV2\}\),"
+			         r"(?:ID\(\)\?null:)?\2\(ID,\{session:\3\}\))"),
 			        r'\1,((pccTokens,pccText=`${Math.round(pccTokens/1e3)}k`)=>pccTokens>0&&\2("span",{'
 			        r'className:`${\4.footerButton} ${\4.footerButtonPrimary} ${\4.footerButtonStatic}`,'
 			        r'title:`${pccTokens.toLocaleString()} tokens in context`,'
@@ -1217,7 +1223,7 @@ def context_usage() -> Feature:
 			# texts change only together with the click, because they are right about upstream's
 			# click.
 			[
-				Pattern(r"\.\.\.[\w$]+\(\)\?\{(onShowContextUsage:[\w$]+)\}:void 0", r"\1"),
+				Pattern(r"\.\.\.ID\(\)\?\{(onShowContextUsage:ID)\}:void 0", r"\1"),
 				Pattern(r"(% context used, see usage) or compact", r"\1"),
 				Pattern(r'("Click to see usage) or compact(\."\s*:\s*"Press Enter to see usage) or compact',
 				        r"\1\2"),
@@ -1233,7 +1239,7 @@ def thinking_tokens() -> Feature:
 			# Show every digit of the live estimate of thinking tokens. Upstream writes 1,000 or
 			# more in thousands with one decimal ("1.4k tokens"). Thinking rows and the new look's
 			# spinner word share the function that does that.
-			Pattern(r"\$\{([\w$]+)<1000\?String\(\1\):`\$\{\(\1/1000\)\.toFixed\(1\)\}k`\} tokens`",
+			Pattern(r"\$\{(ID)<1000\?String\(\1\):`\$\{\(\1/1000\)\.toFixed\(1\)\}k`\} tokens`",
 			        r"${\1.toLocaleString()} tokens`"),
 
 			# Once an API message ends, show the API's count of its thinking tokens on its first
@@ -1249,9 +1255,9 @@ def thinking_tokens() -> Feature:
 				# Give each thinking block a signal for the count. The CLI's finished block replaces
 				# the streamed one before the count arrives, so it takes over the streamed block's
 				# signal along with its timing.
-				Pattern(r"(toolResultSignal=([\w$]+)\(\);[^{}]*constructor\(([\w$]+),[^{]*\{)",
+				Pattern(r"(toolResultSignal=(ID)\(\);[^{}]*constructor\((ID),[^{]*\{)",
 				        r'\1if(\3.type==="thinking")this.pccThinkingTokens=\2();'),
-				Pattern(r"(adoptTimingFrom\(([\w$]+)\)\{)",
+				Pattern(r"(adoptTimingFrom\((ID)\)\{)",
 				        r"\1this.pccThinkingTokens=\2.pccThinkingTokens??this.pccThinkingTokens;"),
 
 				# Record the count of a message that streams. It comes with the last message_delta
@@ -1259,7 +1265,7 @@ def thinking_tokens() -> Feature:
 				#
 				# The main thread and each subagent have a stream assembler of their own, which
 				# still holds the current message's streamed blocks at that point.
-				Pattern(r'(case"message_delta":if\(!this\.currentMessage\)return;[\w$]+\(this\.currentMessage,([\w$]+)\);)',
+				Pattern(r'(case"message_delta":if\(!this\.currentMessage\)return;ID\(this\.currentMessage,(ID)\);)',
 				        r"\1{let pccTokens=\2.usage?.output_tokens_details?.thinking_tokens,"
 				        r'pccBlock=this.contentBlocks.find((pccB)=>pccB.content.type==="thinking");'
 				        r"if(pccTokens>0&&pccBlock)pccBlock.pccThinkingTokens.value=pccTokens}"),
@@ -1271,8 +1277,8 @@ def thinking_tokens() -> Feature:
 				# unless an earlier row of the same message already has a thinking block. Rows of
 				# other messages can lie in between, so the search back stops only at an assistant
 				# row of another message in the same thread.
-				Pattern((r"(let ([\w$]+)=[\w$]+\(([\w$]+)\)\?\?[\w$]+\(\3,\{foldedIntoTurn:[\w$]+,hiddenFromChat:[\w$]+\}\);"
-				         r"if\(\2\)([\w$]+)\.push\(\2\))(?=\})"),
+				Pattern((r"(let (ID)=ID\((ID)\)\?\?ID\(\3,\{foldedIntoTurn:ID,hiddenFromChat:ID\}\);"
+				         r"if\(\2\)(ID)\.push\(\2\))(?=\})"),
 				        r'\1;if(\2&&\3.type==="assistant"){'
 				        r"let pccTokens=\3.message.usage?.output_tokens_details?.thinking_tokens,"
 				        r'pccBlock=\2.content.find((pccB)=>pccB.content.type==="thinking");'
@@ -1289,13 +1295,13 @@ def thinking_tokens() -> Feature:
 				# The row's parents draw a finished row again only when certain props change. So the
 				# row gets the signal as a prop and subscribes to it itself, with its own useState
 				# and the useLayoutEffect that it uses to correct the scrolling.
-				Pattern(r"(durationMillis:([\w$]+)\.durationMillis,liveThinkingTokenEstimate:[\w$]+)(?=\})",
+				Pattern(r"(durationMillis:(ID)\.durationMillis,liveThinkingTokenEstimate:ID)(?=\})",
 				        r"\1,pccThinkingTokens:\2.pccThinkingTokens"),
-				Pattern((r"(isCurrentlyThinking:[\w$]+,durationMillis:[\w$]+,liveThinkingTokenEstimate:[\w$]+)\}\)\{"
-				         r"(let\[[\w$]+,[\w$]+\]=([\w$]+)\(!1\),[^;]*,([\w$]+)=[\w$]+\(null\);"
-				         r"([\w$]+)\(\(\)=>\{let [\w$]+=\4\.current;(?:(?!function )[\s\S])*?)"
-				         r"([\w$]+&&([\w$]+)\?([\w$]+)\([\w$]+,\{estimate:\7\}\)):null"
-				         r'(?=;if\(![\w$]+\)return [\w$]+\("div",\{className:`\$\{([\w$]+)\.thinking\})'),
+				Pattern((r"(isCurrentlyThinking:ID,durationMillis:ID,liveThinkingTokenEstimate:ID)\}\)\{"
+				         r"(let\[ID,ID\]=(ID)\(!1\),[^;]*,(ID)=ID\(null\);"
+				         r"(ID)\(\(\)=>\{let ID=\4\.current;(?:(?!function )[\s\S])*?)"
+				         r"(ID&&(ID)\?(ID)\(ID,\{estimate:\7\}\)):null"
+				         r'(?=;if\(!ID\)return ID\("div",\{className:`\$\{(ID)\.thinking\})'),
 				        r"\1,pccThinkingTokens:pccSignal}){"
 				        r"let[pccTokens,pccSetTokens]=\3(()=>pccSignal?.peek());"
 				        r"\5(()=>pccSignal?.subscribe(pccSetTokens),[pccSignal]);"
@@ -1383,8 +1389,8 @@ def model_picker(mythos: bool) -> Feature:
 			#
 			# Only the picker loses the row. The rest of the webview needs it to show the current
 			# model's name and effort levels.
-			Pattern((r"(availableModels:([\w$]+),unavailableModels:[\w$]+,currentModel:([\w$]+),[^;]*?\}\)\{)"
-			         r"([^;]*?\[\.\.\.[\w$]+\()\2\?\?\[\]\)"),
+			Pattern((r"(availableModels:(ID),unavailableModels:ID,currentModel:(ID),[^;]*?\}\)\{)"
+			         r"([^;]*?\[\.\.\.ID\()\2\?\?\[\]\)"),
 			        r'\1let pccDefault=\2?.find((m)=>m.value==="default");'
 			        r'if(\3==="default"&&pccDefault)'
 			        r'\3=\2.find((m)=>m!==pccDefault&&m.resolvedModel===pccDefault.resolvedModel?.replace("[1m]",""))?.value??\3;'
@@ -1406,7 +1412,7 @@ def model_picker(mythos: bool) -> Feature:
 			# The statement that reads the response comes right after a finally block that ends with
 			# this.markInitializeWritten(). That call is only for the first initialize(), but the
 			# statement runs for every one.
-			Pattern(r"(?<=this\.markInitializeWritten\(\)\})let ([\w$]+)=\(await ([\w$]+)\)\.response;",
+			Pattern(r"(?<=this\.markInitializeWritten\(\)\})let (ID)=\(await (ID)\)\.response;",
 			        r"let \1=(" + models_fixup(lineup) + r")((await \2).response);"),
 		],
 	}
@@ -1482,7 +1488,7 @@ def background_tasks() -> Feature:
 				#
 				# Upstream doesn't keep such a list. backgroundTaskIds has only agents and
 				# workflows, and backgroundTasks has everything but agents.
-				Pattern(r"(?<=[;{])backgroundTaskIds=([\w$]+)\(new Set\);",
+				Pattern(r"(?<=[;{])backgroundTaskIds=(ID)\(new Set\);",
 				        r"\g<0>pccTasks=\1([]);"),
 
 				# Fill pccTasks from the set of running tasks, which the CLI sends whole whenever it
@@ -1491,8 +1497,8 @@ def background_tasks() -> Feature:
 				#
 				# The signal is set only if the list has changed, because each change makes the
 				# session report its state to the extension again.
-				Pattern((r"(handleBackgroundTasksChanged\(([\w$]+)\)\{)"
-				         r"(?=[^}]*description:([\w$]+)\([\w$]+\.description\))"),
+				Pattern((r"(handleBackgroundTasksChanged\((ID)\)\{)"
+				         r"(?=[^}]*description:(ID)\(ID\.description\))"),
 				        r"\1let pccTasks=\2.tasks.filter((pccTask)=>pccTask.ambient!==!0)"
 				        r".map((pccTask)=>\3(pccTask.description));"
 				        r"if(JSON.stringify(pccTasks)!==JSON.stringify(this.pccTasks.value))this.pccTasks.value=pccTasks;"),
@@ -1512,7 +1518,7 @@ def background_tasks() -> Feature:
 				# In the new look, such a task delays the unread mark of a session that isn't the
 				# panel's active one.
 				Pattern((r'(\.backgroundTaskIds\.value\.size>0\)return"running";'
-				         r'return ([\w$]+)\.heldPeerMessages\.value\.length>0\?"waiting_input":)"idle"'),
+				         r'return (ID)\.heldPeerMessages\.value\.length>0\?"waiting_input":)"idle"'),
 				        r'\1\2.pccTasks.value.length>0?"running":"idle"'),
 
 				# While the session isn't visibly busy but some of those tasks run, show TASKS_LABEL
@@ -1534,14 +1540,14 @@ def background_tasks() -> Feature:
 				#   component.
 				# - Upstream's own line about background tasks ("1 task still running · Claude will
 				#   continue when it finishes") is hidden, because it counts the same tasks.
-				Pattern((r"(let (?:(?:[^;{}()]|\{[^{}]*\}|\([^()]*\))*?,)?([\w$]+)=(([\w$]+)\.visiblyBusy\.value)"
+				Pattern((r"(let (?:(?:[^;{}()]|\{[^{}]*\}|\([^()]*\))*?,)?(ID)=((ID)\.visiblyBusy\.value)"
 				         r"&&([^,;]*?\.permissionRequests\.value\.length[^,;]*?&&!\4\.userDialogRequests\.value\.length))"
-				         r"(,([\w$]+)=[^,;]*?:[\w$]+\.spinnerRow,"
-				         r'[\w$]+=[\w$]+\("div",\{className:\7,children:\[[\w$]+\("div",\{)'
+				         r"(,(ID)=[^,;]*?:ID\.spinnerRow,"
+				         r'ID=ID\("div",\{className:\7,children:\[ID\("div",\{)'
 				         r"(children:\[)\2(&&\(\4\.engineSurface)"
-				         r"(\?[^;]*?:[\w$]+\([\w$]+,\{permissionMode:[^{}]*)(\}\)\),)"
-				         r"(?=[\w$]+\([\w$]+,\{session:\4,context:[\w$]+,messages:[\w$]+\}\)\]\}\),)"
-				         r"(?=(?:(?!onOpenAgentMap:).){0,10000}onOpenAgentMap:([\w$]+)[,}])"),
+				         r"(\?[^;]*?:ID\(ID,\{permissionMode:[^{}]*)(\}\)\),)"
+				         r"(?=ID\(ID,\{session:\4,context:ID,messages:ID\}\)\]\}\),)"
+				         r"(?=(?:(?!onOpenAgentMap:).){0,10000}onOpenAgentMap:(ID)[,}])"),
 				        r"\1,pccLabel=!\3&&(\5)&&!\4.context.hostUnresponsive.value&&!\4.heldElsewhere.value"
 				        r"&&(" + TASKS_LABEL + r")(\4.pccTasks.value)\6"
 				        r'...(pccLabel&&{"data-pcc-tasks":"",title:pccLabel+" · Click to open the agent map",'
@@ -1557,7 +1563,7 @@ def background_tasks() -> Feature:
 				# Choose "running" for a running session that would otherwise get "plain". "pending"
 				# still comes first, for a permission prompt or a question that waits. "done", for
 				# an end that the user hasn't seen, never goes to a running session.
-				Pattern(r'(([\w$]+)\?\.state!=="running"\)return"done";)(?=return"plain")',
+				Pattern(r'((ID)\?\.state!=="running"\)return"done";)(?=return"plain")',
 				        r'\1if(\2?.state==="running")return"running";'),
 
 				# Map the icon name "running" to RUNNING_ICON.
@@ -1584,7 +1590,7 @@ def session_tabs() -> Feature:
 			# back. So an older full-editor tab stays one until it is closed and its session is
 			# opened from the Sessions list.
 			Pattern((r'("claude-vscode\.editor\.open",(?:[^,()]+,){3}'
-			         r'[\w$]+\.request\.newSessionGroupId,)!0(?=,)'),
+			         r'ID\.request\.newSessionGroupId,)!0(?=,)'),
 			        r"\1!1"),
 		],
 	}
@@ -1597,7 +1603,7 @@ def sign_in() -> Feature:
 			# On the "Continue in browser" screen, tell the user to open the URL, because the
 			# sign-in to Claude Code no longer opens a browser (see extension.js). A gateway sign-in
 			# still can, so it keeps the label that the gateway's CLI gives, or else upstream's.
-			Pattern((r"(([\w$]+)\?\.verificationUriLabel\?\?)"
+			Pattern((r"((ID)\?\.verificationUriLabel\?\?)"
 			         r"(\"If the browser didn't open, or shows a connection error for localhost, visit this URL:\")"),
 			        r'\1(\2?\3:"Open this URL in a browser:")'),
 		],
@@ -1613,9 +1619,9 @@ def sign_in() -> Feature:
 			#
 			# A gateway sign-in (see onCode) still opens the browser URL that its gateway gives, if
 			# any.
-			Pattern((r"(automaticUrl:([\w$]+)(?![\w$]).{0,3000}?)"
-			         r"try\{await [\w$]+\(this\.openURL\(\2(?:,[^()]*)?\),[\w$]+\)\}catch\(([\w$]+)\)\{"
-			         r"if\(\3 instanceof [\w$]+\)throw \3;this\.logger\.warn\(`Failed to open browser: \$\{\3\}`\)\}"),
+			Pattern((r"(automaticUrl:(ID)(?![\w$]).{0,3000}?)"
+			         r"try\{await ID\(this\.openURL\(\2(?:,[^()]*)?\),ID\)\}catch\((ID)\)\{"
+			         r"if\(\3 instanceof ID\)throw \3;this\.logger\.warn\(`Failed to open browser: \$\{\3\}`\)\}"),
 			        r"\1;"),
 		],
 	}
@@ -1759,7 +1765,7 @@ def apply_patterns(label: str, text: str, file_patterns: Patterns) -> tuple[str,
 		result = text
 		misses = []
 		for pattern in group:
-			replaced, count = re.subn(pattern.regex, pattern.replacement, result)
+			replaced, count = pattern.compiled().subn(pattern.replacement, result)
 			if count == 1 or (count > 1 and pattern.sweep):
 				result = replaced
 			elif count == 0:
@@ -1767,7 +1773,7 @@ def apply_patterns(label: str, text: str, file_patterns: Patterns) -> tuple[str,
 			else:
 				samples = [
 					f"\n  at character {match.start()}: {result[match.start():match.start() + 100]!r}"
-					for match in itertools.islice(re.finditer(pattern.regex, result), 3)
+					for match in itertools.islice(pattern.compiled().finditer(result), 3)
 				]
 				misses.append(f"{label}: {count} matches where exactly 1 is expected for"
 				              f" /{pattern.regex}/{''.join(samples)}")
