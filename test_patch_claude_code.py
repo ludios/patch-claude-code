@@ -13,6 +13,7 @@ import io
 import json
 import multiprocessing
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -190,6 +191,11 @@ def test_id_in_a_regex_stands_for_a_minified_name() -> None:
 	pattern = patcher.Pattern(r"let (ID)=IDLE", r"\1")
 	assert patcher.apply_patterns("t.js", "let a$1=IDLE;", [pattern]) == ("a$1;", [])
 	assert patcher.apply_patterns("t.js", "let a.b=IDLE;", [pattern]) == ("let a.b=IDLE;", ["t.js: no match for /let (ID)=IDLE/"])
+
+
+def test_invalid_regex_is_rejected_before_anything_is_patched() -> None:
+	with pytest.raises(re.error):
+		patcher.Pattern(r"(a", "b")
 
 
 def test_pattern_with_too_many_matches_is_shown_and_kept_from_the_rest_of_its_group() -> None:

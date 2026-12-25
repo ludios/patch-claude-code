@@ -119,6 +119,10 @@ class Pattern:
 	replacement: Replacement
 	sweep:       bool = False
 
+	def __post_init__(self) -> None:
+		"""Raise re.error if `regex` isn't valid, before any file is patched."""
+		self.compiled()
+
 	def compiled(self) -> re.Pattern[str]:
 		"""Return `regex`, compiled, with ID replaced by a regex for such names."""
 		return re.compile(re.sub(r"\bID\b", lambda match: r"[\w$]+", self.regex))
