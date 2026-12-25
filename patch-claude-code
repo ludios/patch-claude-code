@@ -688,32 +688,40 @@ def scrollbars() -> Feature:
 	}
 
 
-def count_hidden_lines(cell: str) -> str:
-	"""Return a JS effect callback that counts the hidden lines of a tool call's clipped cell.
-	`cell` is a JS expression for the cell element, evaluated when the effect runs.
-
-	While the cell hides any lines, the effect keeps data-pcc-more on the cell's parent set to "(N
-	more lines)". The parent is a tool row, or the tool body for Write. Only a cell whose text is a
-	single <pre>, at most one wrapper deep, is counted, by the line height of that <pre>. The CSS
-	for pccCounted has the same condition.
-
-	The cleanup removes the attribute only if the cell has left the document. Otherwise, the effect
-	is about to run again for new children, and keeping the attribute stops the count from
-	blinking."""
-	return (
-		f"()=>{{let pccCell={cell},pccRow=pccCell?.parentElement;if(!pccRow)return;"
-		"let pccCount=()=>{"
-		'let pccPre=pccCell.querySelector(":scope>pre:only-child,:scope>:only-child>pre:only-child"),'
-		"pccLine=pccPre?parseFloat(getComputedStyle(pccPre).lineHeight):0,"
-		"pccHidden=pccCell.scrollHeight-pccCell.clientHeight,"
-		"pccLines=pccHidden>1&&pccLine>0?Math.ceil((pccHidden-1)/pccLine):0;"
-		'if(pccLines>0)pccRow.dataset.pccMore=`(${pccLines} more line${pccLines===1?"":"s"})`;'
-		"else delete pccRow.dataset.pccMore},"
-		"pccObserver=new ResizeObserver(pccCount);"
-		"pccObserver.observe(pccCell);"
-		"for(let pccChild of pccCell.children)pccObserver.observe(pccChild);"
-		"return()=>{pccObserver.disconnect();if(!pccCell.isConnected)delete pccRow.dataset.pccMore}}"
-	)
+# Two JS declarations that count the hidden lines of a tool call's clipped cell. An effect of the
+# cell's component returns pccCountLines(cell).
+#
+# While the cell hides any lines, data-pcc-more on the cell's parent is "(N more lines)". The parent
+# is a tool row, or the tool body for Write. Only a cell whose text is a single <pre>, at most one
+# wrapper deep, is counted, by the line height of that <pre>. The CSS for pccCounted has the same
+# condition.
+#
+# One observer serves all cells, and measures every cell before it changes any row. If each cell
+# were measured and its row changed in turn, the browser would lay out the whole chat again for each
+# cell, which takes a second in a long chat.
+#
+# The cleanup removes the attribute only if the cell has left the document. Otherwise, the effect is
+# about to run again for new children, and keeping the attribute stops the count from blinking.
+LINE_COUNTER = (
+	"var pccCellOf=new WeakMap,pccLineObserver=new ResizeObserver((entries)=>{"
+	"let counts=new Map;"
+	"for(let cell of new Set(entries.map(({target})=>pccCellOf.get(target)))){"
+	'let pre=cell.querySelector(":scope>pre:only-child,:scope>:only-child>pre:only-child"),'
+	"lineHeight=pre?parseFloat(getComputedStyle(pre).lineHeight):0,"
+	"hidden=cell.scrollHeight-cell.clientHeight;"
+	"if(cell.parentElement)"
+	"counts.set(cell.parentElement,hidden>1&&lineHeight>0?Math.ceil((hidden-1)/lineHeight):0)}"
+	"for(let[row,lines]of counts)"
+	'if(lines>0)row.dataset.pccMore=`(${lines} more line${lines===1?"":"s"})`;'
+	"else delete row.dataset.pccMore});"
+	"function pccCountLines(cell){"
+	"let row=cell?.parentElement;if(!row)return;"
+	"let parts=[cell,...cell.children];"
+	"for(let part of parts){pccCellOf.set(part,cell);pccLineObserver.observe(part)}"
+	"return()=>{"
+	"for(let part of parts)pccLineObserver.unobserve(part);"
+	"if(!cell.isConnected)delete row.dataset.pccMore}}"
+)
 
 
 def tool_cells() -> Feature:
@@ -761,8 +769,8 @@ def tool_cells() -> Feature:
 			),
 		],
 		"webview/index.js": [
-			# Show how many lines a clipped IN or OUT cell of a tool call hides (see
-			# count_hidden_lines). One component draws these cells for most tools, including Bash.
+			# Show how many lines a clipped IN or OUT cell of a tool call hides (see LINE_COUNTER).
+			# One component draws these cells for most tools, including Bash.
 			#
 			# One regex adds both the counting effect and the pccCounted class, so that the CSS
 			# can't drop the fade from a cell that isn't counted.
@@ -774,7 +782,7 @@ def tool_cells() -> Feature:
 			         r"let (?P<cell_ref>ID)=ID\(null\),[^;]*;return )"
 			         r"(?P<use_effect>ID)(?P<until_class>\(\(\)=>\{let ID=(?P=cell_ref)\.current;.*?"
 			         r"\{ref:(?P=cell_ref),className:ID\.toolBodyRowContent)(?=,)"),
-			        r"\g<head>\g<use_effect>(" + count_hidden_lines(r"\g<cell_ref>.current") + r",[\g<children>]),"
+			        LINE_COUNTER + r"\g<head>\g<use_effect>(()=>pccCountLines(\g<cell_ref>.current),[\g<children>]),"
 			        r"\g<use_effect>\g<until_class>" + '+" pccCounted"'),
 		],
 	}
