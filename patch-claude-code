@@ -778,7 +778,9 @@ def tool_cells() -> Feature:
 			# The component already has an effect that reads the cell's ref, to make a clipped cell
 			# clickable. The counting effect goes right before it, uses the same hook, and runs
 			# again whenever the component gets new children.
-			Pattern((r"(?P<head>function ID\(\{onOpen:ID,alwaysOpens:ID,(?:ID:ID,)*children:(?P<children>ID)\}\)\{"
+			#
+			# LINE_COUNTER goes before the component, so a statement must be able to start there.
+			Pattern((r"(?<=;)(?P<head>function ID\(\{onOpen:ID,alwaysOpens:ID,(?:ID:ID,)*children:(?P<children>ID)\}\)\{"
 			         r"let (?P<cell_ref>ID)=ID\(null\),[^;]*;return )"
 			         r"(?P<use_effect>ID)(?P<until_class>\(\(\)=>\{let ID=(?P=cell_ref)\.current;.*?"
 			         r"\{ref:(?P=cell_ref),className:ID\.toolBodyRowContent)(?=,)"),
