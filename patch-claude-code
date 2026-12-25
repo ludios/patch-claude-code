@@ -71,6 +71,7 @@ import multiprocessing.connection
 import os
 import re
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -126,10 +127,10 @@ TEXT_FONT = 'InterDisplay,"Inter Display"'
 # attribute data-assistant-message.
 #
 # REPLY_TEXT selects the text in replies, including their narration summaries, which are thinking
-# blocks that the webview shows as text. In a replacement that uses REPLY_TEXT, group 2 must be the
-# markdown component's CSS-module hash.
+# blocks that the webview shows as text. HASH in it stands for the hash of the markdown component's
+# classes (see add_rules).
 REPLY      = "[data-testid=assistant-message]"
-REPLY_TEXT = ":is(" + REPLY + "," + REPLY + r">[class*=narrationSummary_])>.root_\2"
+REPLY_TEXT = f":is({REPLY}, {REPLY} > [class*=narrationSummary_]) > .root_HASH"
 
 # This pseudo-class matches the last child while ignoring the "Copy Link" menu, which the webview
 # appends to the markdown root while the menu is open.
@@ -366,6 +367,35 @@ Group = list[Pattern]
 Problems = list[str]
 
 
+def add_rules(css: str, *, after: str | None = None, instead_of: str | None = None) -> Pattern:
+	"""Return a pattern that adds the rules `css` to one of upstream's CSS files: right after the rule
+	`after`, in place of the rule `instead_of`, or if neither is given, at the end of the file.
+
+	`after` and `instead_of` give one of upstream's rules in full, written like upstream's minified
+	CSS. In its declarations, "..." stands for any text. The rule must come right after another one,
+	so that its selector can't be just the end of a longer one.
+
+	Upstream's CSS-module classes, such as "focusFoldRow_29QDkQ", end in a hash that changes between
+	versions. HASH stands for the hash in upstream's rule, and for the same hash in `css`.
+
+	In `css`, $NAME stands for this script's constant NAME."""
+	assert after is None or instead_of is None, (after, instead_of)
+	rule  = after or instead_of
+	rules = "\n" + string.Template(textwrap.dedent(css).strip()).substitute(globals())
+	assert "HASH" not in rules or "HASH" in (rule or ""), rules
+	if rule is None:
+		regex = r"\Z"
+	else:
+		regex = r"(?<=\})" + (re.escape(rule)
+		                      .replace(re.escape("..."), "[^{}]*")
+		                      .replace("HASH", r"(?P<hash>[\w-]+)", 1)
+		                      .replace("HASH", "(?P=hash)"))
+	def replacement(match: re.Match[str]) -> str:
+		kept = "" if after is None else match[0]
+		return kept + rules.replace("HASH", match.groupdict().get("hash", ""))
+	return Pattern(regex, replacement)
+
+
 def widen_to_input_width(class_name: str) -> Pattern:
 	"""Return a pattern that replaces STOCK_INPUT_WIDTH with INPUT_WIDTH in the max-width of a CSS
 	rule. The rule's first selector must be just the CSS-module class `class_name`, which is given
@@ -378,20 +408,11 @@ def widen_to_input_width(class_name: str) -> Pattern:
 
 def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 	"""Return {relative file path: [pattern or group of patterns]} for one extension directory.
-	`mythos` says whether the model lineup includes Mythos.
-
-	Upstream's CSS-module classes end in a hash that changes between versions. Most patterns that
-	add rules for such a class capture the hash from one of upstream's rules, and add theirs right
-	after it."""
+	`mythos` says whether the model lineup includes Mythos."""
 	lineup = [entry for entry in MODEL_LINEUP if mythos or entry[0] != MYTHOS]
 	copy_as_markdown = COPY_AS_MARKDOWN.read_text(encoding="utf-8")
 	commit_links     = COMMIT_LINKS.read_text(encoding="utf-8")
 	scheme           = js_literal(COMMIT_SCHEME)
-
-	# A selector for the clipped cells of tool rows that say how many lines they hide. In a
-	# replacement that uses it, group 2 must be the tool rows' CSS-module hash.
-	counted_cell = (r".toolBodyRowContent_\2.pccCounted:not(.toolBodyRowContent_disableClipping_\2)"
-	                ":has(>pre:only-child,>:only-child>pre:only-child)")
 
 	return {
 		"webview/index.css": [
@@ -412,8 +433,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# font. Some controls, such as the session list's search box, don't set a font of their
 			# own. Upstream's rules for those that do are more specific than this one, so they still
 			# win.
-			Pattern(r"((?<=\})body\{[^}]*font-family:[^}]*\})",
-			        r"\1input,textarea,select{font-family:inherit}"),
+			add_rules(after="body{...font-family:...}", css="input, textarea, select { font-family: inherit }"),
 
 			# Give all fixed-width text in the input footer tabular digits. Upstream does so only
 			# inside the footer's indicators, which leaves out the tokens-in-context count that
@@ -421,8 +441,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			#
 			# The footer fits its items again only when such a text changes length. With TEXT_FONT's
 			# proportional digits, texts of equal length can differ in width.
-			Pattern(r"(span\.indicator_[\w-]+ span\[data-footer-fixed-width\]\{[^}]*\})",
-			        r"\1[data-footer-fixed-width]{font-variant-numeric:tabular-nums}"),
+			add_rules(
+				after="span.indicator_HASH span[data-footer-fixed-width]{...}",
+				css="[data-footer-fixed-width] { font-variant-numeric: tabular-nums }",
+			),
 
 			# Let the input box grow with the chat font size, so that its footer can fit on one row.
 			#
@@ -453,9 +475,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# Show the read-only "Answered · N questions" review at the normal chat size. Upstream
 			# reuses the question prompt's .95em, .9em and .85em text, which fits the prompt's 1.1em
 			# container but is tiny inside a 1em tool body.
-			Pattern(r"(\.reviewBody_([\w-]+)\{[^}]*\})",
-			        r"\1.reviewBody_\2 :is(.questionTextLarge_\2,.optionLabel_\2,"
-			        r".optionDescription_\2){font-size:1em}"),
+			add_rules(
+				after=".reviewBody_HASH{...}",
+				css="""
+					.reviewBody_HASH :is(.questionTextLarge_HASH, .optionLabel_HASH, .optionDescription_HASH) { font-size: 1em }
+				""",
+			),
 
 			# Let the user select text in a pending AskUserQuestion prompt. The webview turns
 			# selection off at its root, and on again only in some parts, such as the chat's
@@ -468,8 +493,10 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# classes. SELECTABLE_CLICK adds that attribute together with a handler that ignores a
 			# click at the end of a drag. If an update breaks that, they just stay unselectable,
 			# instead of being clicked by a drag that selects their text.
-			Pattern(r"(\.reviewBody_([\w-]+)\{[^}]*\})",
-			        r"\1:is(.questionHeader_\2,.previewPane_\2,[data-pcc-selectable]){user-select:text}"),
+			add_rules(
+				after=".reviewBody_HASH{...}",
+				css=":is(.questionHeader_HASH, .previewPane_HASH, [data-pcc-selectable]) { user-select: text }",
+			),
 
 			# Show the line below a tool header at the normal chat size. Upstream shrinks it ("Added
 			# N lines", "Edit failed", ...) to .85em.
@@ -519,9 +546,14 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			#
 			# Below a fold row, the timestamp goes 2px lower, midway between the two texts. A fold
 			# row doesn't have padding below its text, and the text can reach the right edge.
-			Pattern(r"(?<=\})(\.timelineMessage_[\w-]+)(:has\(>\[data-message-stamp\]\)\{--message-padding-top:24px\})",
-			        r"\1:first-child\2\1:not(:first-child)>[data-message-stamp]{top:-6px}"
-			        r"[class*=focusFoldRow_]+\1>[data-message-stamp]{top:-4px}"),
+			add_rules(
+				instead_of=".timelineMessage_HASH:has(>[data-message-stamp]){--message-padding-top:24px}",
+				css="""
+					.timelineMessage_HASH:first-child:has(> [data-message-stamp]) { --message-padding-top: 24px }
+					.timelineMessage_HASH:not(:first-child) > [data-message-stamp] { top: -6px }
+					[class*=focusFoldRow_] + .timelineMessage_HASH > [data-message-stamp] { top: -4px }
+				""",
+			),
 
 			# Keep a reply's copy and bookmark buttons from adding space below the reply. Upstream
 			# replaces the reply's 8px of padding with a box of buttons 16px high, which shows on
@@ -537,10 +569,14 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			#
 			# Until the reply is hovered or focused, a click there goes to what the user sees
 			# instead of to a hidden button.
-			Pattern(r"(?<=\})(\.message_[\w-]+):has\(>\[data-message-actions\]\)\{padding-bottom:0\}",
-			        r"\1>[data-message-actions]{position:absolute;z-index:1;bottom:-8px}"
-			        r"\1:has(+[class*=focusFoldRow_])>[data-message-actions]{right:0;bottom:-4px}"
-			        r"\1:not(:hover,:focus-within)>[data-message-actions]{pointer-events:none}"),
+			add_rules(
+				instead_of=".message_HASH:has(>[data-message-actions]){padding-bottom:0}",
+				css="""
+					.message_HASH > [data-message-actions] { position: absolute; z-index: 1; bottom: -8px }
+					.message_HASH:has(+ [class*=focusFoldRow_]) > [data-message-actions] { right: 0; bottom: -4px }
+					.message_HASH:not(:hover, :focus-within) > [data-message-actions] { pointer-events: none }
+				""",
+			),
 
 			# Restyle the text of replies, and match inline code to the text around it in all of the
 			# chat's markdown.
@@ -572,16 +608,23 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			#   Insight" box.
 			# - So does the code in slash-command results and AskUserQuestion option previews. The
 			#   text around it is monospace too, so only the background sets it apart.
-			Pattern(r"(\.root_([\w-]+) code\{[^}]*var\(--app-inline-code-foreground\)[^}]*\})",
-			        r"\1"
-			        + REPLY_TEXT + ">p:has(+p){margin-bottom:1em}"
-			        + REPLY_TEXT + ">" + LAST_CHILD + "{margin-bottom:0}"
-			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6){font-weight:600}"
-			        + REPLY_TEXT + " :is(h1,h2,h3,h4,h5,h6) strong{font-weight:inherit}"
-			        + ".vscode-dark " + REPLY_TEXT + ":not([class*=failedReply_] *){color:#bbb}"
-			        r".root_\2 code:not([class],pre *,:is([class*=slashCommandResultMessage_],[class*=previewBody_]) *)"
-			        "{color:inherit;background:none;padding:0"
-			        + ";" + PARENT_X_HEIGHT + ";line-height:1}"),
+			add_rules(
+				after=".root_HASH code{...color:var(--app-inline-code-foreground);...}",
+				css="""
+					$REPLY_TEXT > p:has(+ p) { margin-bottom: 1em }
+					$REPLY_TEXT > $LAST_CHILD { margin-bottom: 0 }
+					$REPLY_TEXT :is(h1, h2, h3, h4, h5, h6) { font-weight: 600 }
+					$REPLY_TEXT :is(h1, h2, h3, h4, h5, h6) strong { font-weight: inherit }
+					.vscode-dark $REPLY_TEXT:not([class*=failedReply_] *) { color: #bbb }
+					.root_HASH code:not([class], pre *, :is([class*=slashCommandResultMessage_], [class*=previewBody_]) *) {
+						color: inherit;
+						background: none;
+						padding: 0;
+						$PARENT_X_HEIGHT;
+						line-height: 1;
+					}
+				""",
+			),
 
 			# Make markdown tables less cramped, with rounded corners and slightly clearer lines.
 			#
@@ -594,16 +637,27 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			#
 			# In replies, a table has the same 1em above and below it as paragraphs have between
 			# them, except at the start and end of its parent.
-			Pattern(r"(\.root_([\w-]+) th,\.root_\2 td\{[^}]*\})",
-			        r"\1"
-			        r".root_\2 table{border-collapse:separate;border-spacing:0;border:1px solid " + TABLE_LINE
-			        + ";border-radius:var(--corner-radius-medium)}"
-			        r".root_\2 :is(th,td){border-width:1px 0 0 1px;border-color:" + TABLE_LINE
-			        + ";padding:2px .5em;vertical-align:baseline}"
-			        r".root_\2 tr>:first-child{border-left-width:0}"
-			        r".root_\2 table>:first-child>tr:first-child>*{border-top-width:0}"
-			        + REPLY_TEXT + " table:not(:first-child){margin-top:1em}"
-			        + REPLY_TEXT + " table:not(" + LAST_CHILD + "){margin-bottom:1em}"),
+			add_rules(
+				after=".root_HASH th,.root_HASH td{...}",
+				css="""
+					.root_HASH table {
+						border-collapse: separate;
+						border-spacing: 0;
+						border: 1px solid $TABLE_LINE;
+						border-radius: var(--corner-radius-medium);
+					}
+					.root_HASH :is(th, td) {
+						border-width: 1px 0 0 1px;
+						border-color: $TABLE_LINE;
+						padding: 2px .5em;
+						vertical-align: baseline;
+					}
+					.root_HASH tr > :first-child { border-left-width: 0 }
+					.root_HASH table > :first-child > tr:first-child > * { border-top-width: 0 }
+					$REPLY_TEXT table:not(:first-child) { margin-top: 1em }
+					$REPLY_TEXT table:not($LAST_CHILD) { margin-bottom: 1em }
+				""",
+			),
 
 			# Show VS Code's scrollbars in the webview, not Chrome's, and make vertical ones as wide
 			# as the editor's (14px).
@@ -616,8 +670,12 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			#
 			# The condition lets browsers without ::-webkit-scrollbar, such as Firefox, keep the
 			# theme's scrollbar colors.
-			Pattern(r"\Z",
-			        WEBKIT_SCROLLBARS + "{html{scrollbar-color:auto}::-webkit-scrollbar{width:14px}}"),
+			add_rules(css="""
+				$WEBKIT_SCROLLBARS {
+					html { scrollbar-color: auto }
+					::-webkit-scrollbar { width: 14px }
+				}
+			"""),
 
 			# Keep the fade at the chat's bottom edge off the chat's scrollbar. The fade is the
 			# background of an overlay that also covers the scrollbar.
@@ -630,14 +688,18 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# The !important keeps the full-editor variant's more specific background shorthand from
 			# resetting the attachment. While the chat doesn't scroll, a strip of its side padding
 			# stays unfaded.
-			Pattern(r"(\.messageGradient_([\w-]+)\{[^}]*\})",
-			        r"\1" + WEBKIT_SCROLLBARS
-			        + r"{.messageGradient_\2{overflow-y:scroll;background-attachment:local!important}}"),
+			add_rules(
+				after=".messageGradient_HASH{...}",
+				css="""
+					$WEBKIT_SCROLLBARS {
+						.messageGradient_HASH { overflow-y: scroll; background-attachment: local !important }
+					}
+				""",
+			),
 
 			# Wrap long commands in the IN row of Bash and PowerShell tool calls. Bash's renderer
 			# draws both, and still clips the height of the cell.
-			Pattern(r"(\.inputRow_([\w-]+)\{[^}]*\})",
-			        r"\1.inputRow_\2 pre{white-space:pre-wrap}"),
+			add_rules(after=".inputRow_HASH{...}", css=".inputRow_HASH pre { white-space: pre-wrap }"),
 
 			# Show exactly 3 lines of a clipped tool cell, with the number of hidden lines below
 			# them, instead of a fade over a partly cut-off third line. This is only for cells that
@@ -653,12 +715,27 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			#
 			# The count is on the cell's parent. If that is a tool row, which is a grid, the count
 			# belongs in the second column.
-			Pattern(r"(\.toolBodyRowContent_([\w-]+):not\(\.toolBodyRowContent_disableClipping_\2\)\{[^}]*\})",
-			        r"\1" + counted_cell
-			        + "{mask-image:none;max-height:calc(4.5*" + EDITOR_SIZE + ");padding-bottom:0;margin-bottom:4px}"
-			        + counted_cell + "[data-drawing]{max-height:calc(3lh - 3px)}"
-			        + "[data-pcc-more]::after"
-			        + "{content:attr(data-pcc-more);display:block;grid-column:2;padding:0 4px 4px;color:var(--app-secondary-foreground)}"),
+			add_rules(
+				after=".toolBodyRowContent_HASH:not(.toolBodyRowContent_disableClipping_HASH){...}",
+				css="""
+					.toolBodyRowContent_HASH.pccCounted:not(.toolBodyRowContent_disableClipping_HASH):has(
+						> pre:only-child, > :only-child > pre:only-child
+					) {
+						mask-image: none;
+						max-height: calc(4.5 * $EDITOR_SIZE);
+						padding-bottom: 0;
+						margin-bottom: 4px;
+						&[data-drawing] { max-height: calc(3lh - 3px) }
+					}
+					[data-pcc-more]::after {
+						content: attr(data-pcc-more);
+						display: block;
+						grid-column: 2;
+						padding: 0 4px 4px;
+						color: var(--app-secondary-foreground);
+					}
+				""",
+			),
 
 			# Keep a fold row on one line, with the latest summaries of its tool calls visible.
 			# index.js adds the summaries between the row's label and its chevron, in an element
@@ -667,12 +744,21 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# The right-to-left direction puts the overflow and the ellipsis at the left, and the
 			# <bdi> inside keeps the text itself left-to-right. With overflow:hidden instead of
 			# clip, a search in the page could scroll to the summaries that are cut off.
-			Pattern(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})",
-			        r"\1.focusFoldRow_\2:has(>[data-pcc-calls]){white-space:nowrap}"
-			        r".focusFoldRow_\2>:has(+[data-pcc-calls])::after{content:':'}"
-			        r".focusFoldRow_\2 [data-pcc-calls]{direction:rtl;min-width:0;overflow:clip;text-overflow:ellipsis;"
-			        "margin-left:.3em}"
-			        r".focusFoldRow_\2 [data-pcc-calls]+svg{flex-shrink:0}"),
+			add_rules(
+				after=".focusFoldRow_HASH:before{...}",
+				css="""
+					.focusFoldRow_HASH:has(> [data-pcc-calls]) { white-space: nowrap }
+					.focusFoldRow_HASH > :has(+ [data-pcc-calls])::after { content: ':' }
+					.focusFoldRow_HASH [data-pcc-calls] {
+						direction: rtl;
+						min-width: 0;
+						overflow: clip;
+						text-overflow: ellipsis;
+						margin-left: .3em;
+					}
+					.focusFoldRow_HASH [data-pcc-calls] + svg { flex-shrink: 0 }
+				""",
+			),
 
 			# Put 8px between adjacent fold rows, the same gap that a reply's padding makes. Fold
 			# rows don't have padding above or below their text. This is mainly for running
@@ -681,9 +767,13 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# Some themes draw a line between the dots. The upper row's part of it is extended
 			# across the gap. Moving the lower row's part up instead could detach it from its dot,
 			# because upstream gives the last row's part a fixed height.
-			Pattern(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})",
-			        r"\1.focusFoldRow_\2:has(+.focusFoldRow_\2){margin-bottom:8px}"
-			        r".focusFoldRow_\2:has(+.focusFoldRow_\2):after{bottom:-8px}"),
+			add_rules(
+				after=".focusFoldRow_HASH:before{...}",
+				css="""
+					.focusFoldRow_HASH:has(+ .focusFoldRow_HASH) { margin-bottom: 8px }
+					.focusFoldRow_HASH:has(+ .focusFoldRow_HASH):after { bottom: -8px }
+				""",
+			),
 
 			# Center the dot beside each row on the row's first line of text, at any chat font size.
 			# Upstream puts the center of the 7px dot 10.5px below the top of the line, which is the
@@ -706,9 +796,20 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			#
 			# These rows don't have padding above their text, so --message-padding-top is 0px. The
 			# rules for the line between the dots would otherwise assume 8px.
-			*(Pattern(r"(\." + row + r"_[\w-]+)( span,\1 svg,\1 label\{position:relative);top:1px\}",
-			          r"\1\2}\1{--message-padding-top:0px}")
-			  for row in ("focusFoldRow", "collapsibleToolCallsHeader")),
+			add_rules(
+				instead_of=".focusFoldRow_HASH span,.focusFoldRow_HASH svg,.focusFoldRow_HASH label{position:relative;top:1px}",
+				css="""
+					.focusFoldRow_HASH :is(span, svg, label) { position: relative }
+					.focusFoldRow_HASH { --message-padding-top: 0px }
+				""",
+			),
+			add_rules(
+				instead_of=".collapsibleToolCallsHeader_HASH span,.collapsibleToolCallsHeader_HASH svg,.collapsibleToolCallsHeader_HASH label{position:relative;top:1px}",
+				css="""
+					.collapsibleToolCallsHeader_HASH :is(span, svg, label) { position: relative }
+					.collapsibleToolCallsHeader_HASH { --message-padding-top: 0px }
+				""",
+			),
 
 			# Make fold rows stand out less than the replies: give all of their text and their
 			# chevrons the color of the descriptions in tool headers, at 80%.
@@ -719,23 +820,34 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			#
 			# Upstream makes the spans in a row, such as a subagent's usage and time, bold and half
 			# transparent. They now look like the label.
-			Pattern(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})",
-			        r"\1.focusFoldRow_\2{color:color-mix(in srgb,var(--app-secondary-foreground) 80%,transparent)}"
-			        r".focusFoldRow_\2>span{opacity:1;font-weight:inherit}"
-			        r".focusFoldRow_\2:hover:not(:active){opacity:1}"),
+			add_rules(
+				after=".focusFoldRow_HASH:before{...}",
+				css="""
+					.focusFoldRow_HASH { color: color-mix(in srgb, var(--app-secondary-foreground) 80%, transparent) }
+					.focusFoldRow_HASH > span { opacity: 1; font-weight: inherit }
+					.focusFoldRow_HASH:hover:not(:active) { opacity: 1 }
+				""",
+			),
 
 			# Separate a running subagent's label from its usage and time by a middle dot, because
 			# they now have the same color and weight.
-			Pattern(r"(\.focusFoldRow_([\w-]+):before\{[^}]*\})",
-			        r"\1.focusFoldRow_\2[class*=subagentRow_]>span::before{content:'· '}"),
+			add_rules(
+				after=".focusFoldRow_HASH:before{...}",
+				css=".focusFoldRow_HASH[class*=subagentRow_] > span::before { content: '· ' }",
+			),
 
 			# Pulse the running dot in the input footer's Agents pill, unless the system or VS Code
 			# asks for reduced motion.
-			Pattern(r"\Z",
-			        "@media (prefers-reduced-motion:no-preference)"
-			        "{body:not(.vscode-reduce-motion) [data-agents-dot=running]>[data-status-dot=running]"
-			        "{animation:pccPulse 1.2s ease-in-out infinite}}"
-			        "@keyframes pccPulse{50%{opacity:.25}}"),
+			add_rules(css="""
+				@media (prefers-reduced-motion: no-preference) {
+					body:not(.vscode-reduce-motion) [data-agents-dot=running] > [data-status-dot=running] {
+						animation: pccPulse 1.2s ease-in-out infinite;
+					}
+				}
+				@keyframes pccPulse {
+					50% { opacity: .25 }
+				}
+			"""),
 
 			# Keep the label for background tasks in the chat's spinner row on one line: cut it off
 			# with an ellipsis, and underline it on hover, because a click on it opens the Agent
@@ -744,12 +856,13 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# While the spinner shows TASKS_LABEL, index.js marks the element around the spinner
 			# with data-pcc-tasks. The spinner's three spans are its icon, its label and its text
 			# for screen readers.
-			Pattern(r"\Z",
-			        "[data-pcc-tasks]{display:flex;min-width:0;cursor:pointer}"
-			        "[data-pcc-tasks]>*{min-width:0}"
-			        "[data-pcc-tasks]>*>:first-child{flex-shrink:0}"
-			        "[data-pcc-tasks]>*>:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-			        "[data-pcc-tasks]:hover>*>:nth-child(2){text-decoration:underline}"),
+			add_rules(css="""
+				[data-pcc-tasks] { display: flex; min-width: 0; cursor: pointer }
+				[data-pcc-tasks] > * { min-width: 0 }
+				[data-pcc-tasks] > * > :first-child { flex-shrink: 0 }
+				[data-pcc-tasks] > * > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+				[data-pcc-tasks]:hover > * > :nth-child(2) { text-decoration: underline }
+			"""),
 
 			# Underline markdown links only if VS Code's accessibility.underlineLinks setting is on,
 			# and don't break a commit ID across lines unless it is wider than a line.
@@ -764,10 +877,14 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# character per line. With overflow-wrap:break-word, a column stays wide enough for its
 			# commit IDs (see COMMIT_LINKS). An ID that is wider than a line has to break, because
 			# the markdown hides what overflows it.
-			Pattern(r"(\.root_([\w-]+) a code\{[^}]*\})",
-			        r"\1.root_\2 a{text-decoration:var(--text-link-decoration,none)}"
-			        r".root_\2 a code{text-decoration:none}"
-			        r".root_\2 code>a[href^=" + scheme + r"]{word-break:normal;overflow-wrap:break-word}"),
+			add_rules(
+				after=".root_HASH a code{...}",
+				css="""
+					.root_HASH a { text-decoration: var(--text-link-decoration, none) }
+					.root_HASH a code { text-decoration: none }
+					.root_HASH code > a[href^="$COMMIT_SCHEME"] { word-break: normal; overflow-wrap: break-word }
+				""",
+			),
 		],
 		"webview/monaco.css": [
 			# Use the editor's font family for code in Monaco's hovers and in the dropdowns of its

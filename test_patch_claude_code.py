@@ -1,10 +1,11 @@
 """Check that patch-claude-code, when interrupted while writing a file,
 leaves no half-written file that a later run would trust, that it applies
 a group of patterns wholly or not at all, that it applies a pattern only
-if its regex matches as many times as expected, that it does not write
-a JS file with a syntax error, that it patches the versions in parallel
-and shows how that goes, and that its JS function that summarizes a tool
-call gives the text it should."""
+if its regex matches as many times as expected, that it adds CSS rules
+in the right place, that it does not write a JS file with a syntax
+error, that it patches the versions in parallel and shows how that goes,
+and that its JS function that summarizes a tool call gives the text it
+should."""
 
 import importlib.machinery
 import importlib.util
@@ -191,6 +192,20 @@ def test_pattern_with_too_many_matches_is_shown_and_kept_from_the_rest_of_its_gr
 		"\n  at character 0: 'a;a;b;'\n  at character 2: 'a;b;'",
 		"t.js: left out all 2 patterns of that pattern's group",
 	]
+
+
+def test_add_rules_after_a_rule_in_place_of_it_or_at_the_end() -> None:
+	css = "p{a:1}.x_h-1 .row_h-1{b:2;c:3}.row_h-1{b:2}.row_h-1:before{d:4}"
+	def apply(**kwargs: str) -> str:
+		"""Return `css` with the pattern add_rules(**kwargs) applied."""
+		text, problems = patcher.apply_patterns("t.css", css, [patcher.add_rules(**kwargs)])
+		assert problems == []
+		return text
+	# The first rule for .row_h-1 has a longer selector, so it doesn't count.
+	assert apply(after=".row_HASH{...}", css=".row_HASH a { e: 5 }") == css.replace("}.row_h-1:", "}\n.row_h-1 a { e: 5 }.row_h-1:")
+	assert apply(instead_of=".row_HASH{b:2}", css="q { e: 5 }")      == css.replace(".row_h-1{b:2}", "\nq { e: 5 }")
+	assert apply(after=".x_HASH .row_HASH{...c:3}", css="q { e: 5 }") == css.replace("c:3}", "c:3}\nq { e: 5 }")
+	assert apply(css="q { width: $STOCK_INPUT_WIDTH }")              == css + "\nq { width: 680px }"
 
 
 def syntax_error_on_line(error: str | None, line: int) -> bool:
