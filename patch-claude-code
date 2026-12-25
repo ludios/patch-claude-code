@@ -16,7 +16,8 @@ What changes for the user:
   the monospace text in tool call headers get the x-height of the text around them.
 - Text in the chat font is set in Inter Display, if the machine that draws the VS Code window has
   it.
-- Replies, inline code and tables are restyled for easier reading.
+- Replies, inline code and tables are restyled for easier reading. Answers to /btw questions get
+  the text color of replies.
 - The user's prompts stand out, are shown in full, and scroll away with their turns.
 - A long chat keeps all of its messages, and loads those from before a compaction by itself.
 - A reply's timestamp and buttons don't add space around it. The dots beside the chat's rows are
@@ -355,8 +356,8 @@ def tool_headers() -> Feature:
 REPLY      = "[data-testid=assistant-message]"
 REPLY_TEXT = f":is({REPLY}, {REPLY} > [class*=narrationSummary_]) > .root_HASH"
 
-# The color of the text that Claude writes, in dark themes other than the high-contrast ones. It is a
-# little dimmer than the #ccc of VS Code's Dark Modern.
+# The text color of replies in the chat and of answers in the "Side question" panel, in dark themes
+# other than the high-contrast ones. It is a little dimmer than the #ccc of VS Code's Dark Modern.
 DARK_REPLY_COLOR = "#bbb"
 
 # This pseudo-class matches the last child while ignoring the "Copy Link" menu, which the webview
@@ -369,7 +370,8 @@ TABLE_LINE = "color-mix(in srgb,var(--app-input-border),var(--app-primary-foregr
 
 
 def replies() -> Feature:
-	"""Restyle replies, inline code and tables for easier reading."""
+	"""Restyle replies, inline code and tables for easier reading, and give answers to /btw questions
+	the text color of replies."""
 	return {
 		"webview/index.css": [
 			# Restyle the text of replies, and match inline code to the text around it in all of the
@@ -388,7 +390,8 @@ def replies() -> Feature:
 			#   reply as from a summary.
 			# - Headings have a weight of 600, as in VS Code's markdown preview. Bold text in a
 			#   heading inherits that instead of going to 900.
-			# - Dark themes get DARK_REPLY_COLOR. A failed reply keeps the theme's error color.
+			# - In dark themes other than the high-contrast ones, the text has DARK_REPLY_COLOR. A
+			#   failed reply keeps the theme's error color.
 			#
 			# Inline code:
 			#
@@ -452,8 +455,8 @@ def replies() -> Feature:
 				""",
 			),
 
-			# Give the answers in the "Side question" panel, which /btw opens, the same text color as
-			# replies in the chat.
+			# Give answers in the "Side question" panel, which /btw opens, the text color of replies.
+			# REPLY_TEXT doesn't select them, because they aren't inside an assistant message.
 			add_rules(
 				after=".answer_HASH{...}",
 				css=".vscode-dark .answer_HASH { color: $DARK_REPLY_COLOR }",
