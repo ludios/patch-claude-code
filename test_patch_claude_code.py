@@ -217,7 +217,20 @@ def test_add_rules_after_a_rule_in_place_of_it_or_at_the_end() -> None:
 	assert apply(after=".row_HASH{...}", css=".row_HASH a { e: 5 }") == css.replace("}.row_h-1:", "}\n.row_h-1 a { e: 5 }.row_h-1:")
 	assert apply(instead_of=".row_HASH{b:2}", css="q { e: 5 }")      == css.replace(".row_h-1{b:2}", "\nq { e: 5 }")
 	assert apply(after=".x_HASH .row_HASH{...c:3}", css="q { e: 5 }") == css.replace("c:3}", "c:3}\nq { e: 5 }")
+	assert apply(after=".row_HASH{...b:2...}", css="q { e: 5 }")     == apply(after=".row_HASH{b:2}", css="q { e: 5 }")
 	assert apply(css="q { color: $TABLE_LINE }")                     == css + f"\nq {{ color: {patcher.TABLE_LINE} }}"
+
+
+def test_dots_in_an_anchor_do_not_end_inside_a_name() -> None:
+	pattern = patcher.add_rules(after=".a{...size:1px...}", css="b { c: d }")
+	for matches, declarations in [
+		(True,  "size:1px"),
+		(True,  "x:y;size:1px;z:0"),
+		(False, "--my-size:1px"),
+		(False, "mysize:1px"),
+	]:
+		_, problems = patcher.apply_patterns("t.css", f"p{{}}.a{{{declarations}}}", [pattern])
+		assert (problems == []) == matches, declarations
 
 
 def syntax_error_on_line(error: str | None, line: int) -> bool:

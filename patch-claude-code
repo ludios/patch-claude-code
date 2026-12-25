@@ -153,22 +153,23 @@ def add_rules(css: str, *, after: str | None = None, instead_of: str | None = No
 	rule `after`, in place of the rule `instead_of`, or if neither is given, at the end of the file.
 
 	`after` and `instead_of` give one of upstream's rules in full, written like upstream's minified
-	CSS. In its declarations, "..." stands for any text. The rule must come right after another one,
-	so that its selector can't be just the end of a longer one.
+	CSS. In its declarations, "..." stands for any text that doesn't end inside a name, so that
+	"...font-size:" can't match "--my-font-size:". The rule must come right after another one, so that
+	its selector can't be just the end of a longer one.
 
 	Upstream's CSS-module classes, such as "focusFoldRow_29QDkQ", end in a hash that changes between
 	versions. HASH stands for the hash in upstream's rule, and for the same hash in `css`.
 
 	In `css`, $NAME stands for this script's constant NAME."""
 	assert after is None or instead_of is None, (after, instead_of)
-	rule  = after or instead_of
+	rule  = instead_of if after is None else after
 	rules = "\n" + string.Template(textwrap.dedent(css).strip()).substitute(globals())
 	assert "HASH" not in rules or "HASH" in (rule or ""), rules
 	if rule is None:
 		regex = r"\Z"
 	else:
 		regex = r"(?<=\})" + (re.escape(rule)
-		                      .replace(re.escape("..."), "[^{}]*")
+		                      .replace(re.escape("..."), r"[^{}]*(?<![\w-](?=\w))")
 		                      .replace("HASH", r"(?P<hash>[\w-]+)", 1)
 		                      .replace("HASH", "(?P=hash)"))
 	def replacement(match: re.Match[str]) -> str:
@@ -389,7 +390,7 @@ def replies() -> Feature:
 			# - So does the code in slash-command results and AskUserQuestion option previews. The
 			#   text around it is monospace too, so only the background sets it apart.
 			add_rules(
-				after=".root_HASH code{...color:var(--app-inline-code-foreground);...}",
+				after=".root_HASH code{...color:var(--app-inline-code-foreground)...}",
 				css="""
 					$REPLY_TEXT > p:has(+ p) { margin-bottom: 1em }
 					$REPLY_TEXT > $LAST_CHILD { margin-bottom: 0 }
@@ -453,7 +454,7 @@ def prompts() -> Feature:
 			# ones, which VS Code doesn't mark as .vscode-dark, get upstream's background with 10%
 			# of the text color mixed in.
 			add_rules(
-				after=".userMessage_HASH{...background-color:var(--app-input-background);...}",
+				after=".userMessage_HASH{...background-color:var(--app-input-background)...}",
 				css="""
 					.userMessage_HASH {
 						background-color: color-mix(in srgb, var(--app-input-background), var(--app-primary-foreground) 10%);
@@ -1160,20 +1161,20 @@ def input_width() -> Feature:
 			# that container, and the voice call banner is above them, so both get the same width.
 			[
 				add_rules(
-					after=".inputContainer_HASH{...max-width:680px;...}",
+					after=".inputContainer_HASH{...max-width:680px...}",
 					css=".inputContainer_HASH { max-width: $INPUT_WIDTH }",
 				),
 				add_rules(
-					after=".inputWrapper_HASH{...max-width:680px;...}",
+					after=".inputWrapper_HASH{...max-width:680px...}",
 					css=".inputWrapper_HASH { max-width: $INPUT_WIDTH }",
 				),
 			],
 			add_rules(
-				after=".permissionsContainer_HASH{...max-width:680px;...}",
+				after=".permissionsContainer_HASH{...max-width:680px...}",
 				css=".permissionsContainer_HASH { max-width: $INPUT_WIDTH }",
 			),
 			add_rules(
-				after=".bannerOverCard_HASH{...max-width:680px;...}",
+				after=".bannerOverCard_HASH{...max-width:680px...}",
 				css=".bannerOverCard_HASH { max-width: $INPUT_WIDTH }",
 			),
 		],
