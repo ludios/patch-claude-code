@@ -455,8 +455,9 @@ def replies() -> Feature:
 				""",
 			),
 
-			# Give answers in the "Side question" panel, which /btw opens, the text color of replies.
-			# REPLY_TEXT doesn't select them, because they aren't inside an assistant message.
+			# Give answers in the "Side question" panel, which /btw opens, the text color of
+			# replies. REPLY_TEXT doesn't select them, because they aren't inside an assistant
+			# message.
 			add_rules(
 				after=".answer_HASH{...}",
 				css=".vscode-dark .answer_HASH { color: $DARK_REPLY_COLOR }",
