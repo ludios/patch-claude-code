@@ -59,3 +59,15 @@ Verified on the extension versions named; re-check after big updates.
 - Upstream draws the newest rows first and the rest just after only in Electron, without a screen reader or a waiting permission prompt, and with its experiment gate on; otherwise (as in headless Chrome) it draws all rows at once (0.2 s for 1,956 rows).
 - When a chat catches up with work done elsewhere (in a terminal, say), upstream loads the session anew, which drops the pages above the compaction; the loader brings them back, but a reader who was up there loses their place.
 - The "Rewind to…" dialog has a "Show older messages" button and a place to load from of its own.
+
+## Where the time goes (2.1.357)
+
+Main-thread time of the patched webview in headless Chrome on xclank, 2026-12-25, with saved chats of 381 to 5,550 rows. The client is a different machine, so only the ratios carry over.
+
+- An effect or observer of ours that reads layout and then writes to the DOM, once per tool cell, makes Chrome lay out the whole chat per cell. The count of hidden lines did that (1,111 cells: 1.0 s per change of the panel's width, now 0.2 s; without any counting, 0.12 s). Test such a patch with Focus view off, as Focus view draws hardly any cells.
+- A text delta costs 1.5 ms at 381 rows. At 5,550 rows, it costs 4 ms in Focus view and 6 to 9 ms outside it. The CLI sent about 23 of them per second, and upstream draws at most once per frame.
+- A thinking delta costs more (7 ms at 1,766 rows, 17 ms at 5,550), because each one redraws the chat, while a text delta often doesn't. But most thinking arrives without its text (85% of the blocks in recent transcripts), and then only one or two deltas come per second.
+- Upstream reuses the drawn turns of finished work only outside Focus view (`He?Hn(X,tt):tt()`). The same for Focus view would save at most 1 or 2 ms per delta in the longest chats, and the folds make it hard to tell when a turn is unchanged, so it wasn't done.
+- Skipping the measuring in the component that collapses prompts (the patcher makes its maxHeight infinite) saves nothing: the layout that it forces is needed right after anyway.
+- An idle chat costs nothing measurable, a busy one 1% of a core, and typing in the input box 1.6 ms per character. The 34 extension hosts used 0 to 0.3% of a core each, except one with 2.7%.
+- Not done: `.turn_HASH{content-visibility:auto;contain-intrinsic-size:auto 600px}` took a change of width from 0.2 s to 0.06 s, and a text delta at 5,550 rows from 6 to 4 ms. But it logged "ResizeObserver loop completed with undelivered notifications", and its effects on scrolling and on what overflows a turn (stamps, buttons, dots) weren't looked at.
