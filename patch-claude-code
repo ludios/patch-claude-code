@@ -147,10 +147,9 @@ PARENT_X_HEIGHT = "font-size:2ex;font-size-adjust:.5"
 # box's border color, so that the lines are a little more visible.
 TABLE_LINE = "color-mix(in srgb,var(--app-input-border),var(--app-primary-foreground) 10%)"
 
-# Upstream's maximum width for the input box, and ours, which grows with the chat font size (840px
-# at 15px) and is never below upstream's.
-STOCK_INPUT_WIDTH = "680px"
-INPUT_WIDTH       = "max(" + STOCK_INPUT_WIDTH + ",calc(56*var(--vscode-chat-font-size,13px)))"
+# The maximum width of the input box. It grows with the chat font size (840px at 15px), and is never
+# below upstream's 680px.
+INPUT_WIDTH = "max(680px, calc(56 * var(--vscode-chat-font-size, 13px)))"
 
 # A CSS condition for browsers that draw scrollbars by ::-webkit-scrollbar rules, such as Chrome
 # (and so VS Code).
@@ -396,16 +395,6 @@ def add_rules(css: str, *, after: str | None = None, instead_of: str | None = No
 	return Pattern(regex, replacement)
 
 
-def widen_to_input_width(class_name: str) -> Pattern:
-	"""Return a pattern that replaces STOCK_INPUT_WIDTH with INPUT_WIDTH in the max-width of a CSS
-	rule. The rule's first selector must be just the CSS-module class `class_name`, which is given
-	without its hash, such as "inputWrapper". Any other selectors of the rule get the same width."""
-	assert re.fullmatch(r"\w+", class_name), class_name
-	return Pattern((r"((?<=\})\." + class_name + r"_[\w-]+(?:,[^{}]*)?\{[^}]*?(?<![\w-])max-width:)"
-	                + re.escape(STOCK_INPUT_WIDTH) + r"(?=[;}])"),
-	               r"\1" + INPUT_WIDTH)
-
-
 def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 	"""Return {relative file path: [pattern or group of patterns]} for one extension directory.
 	`mythos` says whether the model lineup includes Mythos."""
@@ -455,9 +444,24 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# The box's container and the wrapper inside it both limit the width, so these two rules
 			# change together or not at all. The permission prompts take the place of the box in
 			# that container, and the voice call banner is above them, so both get the same width.
-			[widen_to_input_width("inputContainer"), widen_to_input_width("inputWrapper")],
-			widen_to_input_width("permissionsContainer"),
-			widen_to_input_width("bannerOverCard"),
+			[
+				add_rules(
+					after=".inputContainer_HASH{...max-width:680px;...}",
+					css=".inputContainer_HASH { max-width: $INPUT_WIDTH }",
+				),
+				add_rules(
+					after=".inputWrapper_HASH{...max-width:680px;...}",
+					css=".inputWrapper_HASH { max-width: $INPUT_WIDTH }",
+				),
+			],
+			add_rules(
+				after=".permissionsContainer_HASH{...max-width:680px;...}",
+				css=".permissionsContainer_HASH { max-width: $INPUT_WIDTH }",
+			),
+			add_rules(
+				after=".bannerOverCard_HASH{...max-width:680px;...}",
+				css=".bannerOverCard_HASH { max-width: $INPUT_WIDTH }",
+			),
 
 			# Use the editor's font size for "small monospace" text: branch pills, changed-file
 			# lists and git summaries.
@@ -500,8 +504,7 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 
 			# Show the line below a tool header at the normal chat size. Upstream shrinks it ("Added
 			# N lines", "Edit failed", ...) to .85em.
-			Pattern(r"(\.secondaryLine_[\w-]+\{[^}]*?)" + FONT_SIZE + r"[^;}]+",
-			        r"\1font-size:1em"),
+			add_rules(after=".secondaryLine_HASH{...font-size:...}", css=".secondaryLine_HASH { font-size: 1em }"),
 
 			# Give the monospace text after a tool's name, such as a path or a URL, the x-height of
 			# the text around it. The sweep above sets it to the editor's font size, which can look
@@ -511,19 +514,22 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# There, the chat's line height of 1.5 would let the larger text make a header 1-2px
 			# taller. In the Agent map, the text can be a flex item that hides overflow, and a line
 			# height of 1 cuts off the descenders of some fonts, such as FreeMono.
-			Pattern(r"(\.toolNameTextSecondary_([\w-]+)\{[^}]*?)" + FONT_SIZE + r"[^;}]+([^}]*\})",
-			        r"\1" + PARENT_X_HEIGHT + r"\3.toolSummary_\2 .toolNameTextSecondary_\2{line-height:1}"),
+			add_rules(
+				after=".toolNameTextSecondary_HASH{...font-size:...}",
+				css="""
+					.toolNameTextSecondary_HASH { $PARENT_X_HEIGHT }
+					.toolSummary_HASH .toolNameTextSecondary_HASH { line-height: 1 }
+				""",
+			),
 
 			# Show the "[Show Tab]" link in Claude in Chrome's tool headers at the normal chat size.
 			# Upstream shrinks it to .8em.
-			Pattern(r"(\.tabLink_[\w-]+\{[^}]*?)" + FONT_SIZE + r"[^;}]+",
-			        r"\1font-size:1em"),
+			add_rules(after=".tabLink_HASH{...font-size:...}", css=".tabLink_HASH { font-size: 1em }"),
 
 			# Make the tool names in tool headers medium instead of bold, so that they stand out
 			# less. A few other labels share their class, such as "Advisor". A font without a Medium
 			# face draws a weight of 500 in its Regular face, even if it has a SemiBold one.
-			Pattern(r"(\.toolNameText_[\w-]+\{[^}]*?(?<![\w-])font-weight:)[^;}]+",
-			        r"\g<1>500"),
+			add_rules(after=".toolNameText_HASH{...font-weight:...}", css=".toolNameText_HASH { font-weight: 500 }"),
 
 			# Make the user's prompts easy to spot among the replies. Upstream gives them the input
 			# box's background.
@@ -531,9 +537,15 @@ def patterns(mythos: bool) -> dict[str, list[Pattern | Group]]:
 			# Dark themes get near-white text on blue. Other themes, including the high-contrast
 			# ones, which VS Code doesn't mark as .vscode-dark, get upstream's background with 10%
 			# of the text color mixed in.
-			Pattern(r"(\.userMessage_([\w-]+)\{[^}]*?background-color:)([^;}]+)([^}]*\})",
-			        r"\1color-mix(in srgb,\3,var(--app-primary-foreground) 10%)\4"
-			        r".vscode-dark .userMessage_\2{background-color:#506195;color:hsla(0,0%,100%,.8)}"),
+			add_rules(
+				after=".userMessage_HASH{...background-color:var(--app-input-background);...}",
+				css="""
+					.userMessage_HASH {
+						background-color: color-mix(in srgb, var(--app-input-background), var(--app-primary-foreground) 10%);
+					}
+					.vscode-dark .userMessage_HASH { background-color: #506195; color: hsla(0, 0%, 100%, .8) }
+				""",
+			),
 
 			# Keep a reply's timestamp from adding space above the reply, so that the reply is as
 			# far from the row above as a narration summary, which doesn't have a timestamp. The two

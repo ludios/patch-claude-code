@@ -205,7 +205,7 @@ def test_add_rules_after_a_rule_in_place_of_it_or_at_the_end() -> None:
 	assert apply(after=".row_HASH{...}", css=".row_HASH a { e: 5 }") == css.replace("}.row_h-1:", "}\n.row_h-1 a { e: 5 }.row_h-1:")
 	assert apply(instead_of=".row_HASH{b:2}", css="q { e: 5 }")      == css.replace(".row_h-1{b:2}", "\nq { e: 5 }")
 	assert apply(after=".x_HASH .row_HASH{...c:3}", css="q { e: 5 }") == css.replace("c:3}", "c:3}\nq { e: 5 }")
-	assert apply(css="q { width: $STOCK_INPUT_WIDTH }")              == css + "\nq { width: 680px }"
+	assert apply(css="q { color: $TABLE_LINE }")                     == css + f"\nq {{ color: {patcher.TABLE_LINE} }}"
 
 
 def syntax_error_on_line(error: str | None, line: int) -> bool:
