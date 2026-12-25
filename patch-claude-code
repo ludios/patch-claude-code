@@ -700,24 +700,25 @@ def scrollbars() -> Feature:
 # were measured and its row changed in turn, the browser would lay out the whole chat again for each
 # cell, which takes a second in a long chat.
 #
-# The cleanup removes the attribute only if the cell has left the document. Otherwise, the effect is
-# about to run again for new children, and keeping the attribute stops the count from blinking.
+# A cell that leaves its row hides nothing, so the observer removes the row's count before the next
+# paint. The cleanup, which can run later, removes the attribute only if the cell has left the
+# document. Otherwise, the effect is about to run again for new children, and keeping the attribute
+# stops the count from blinking.
 LINE_COUNTER = (
-	"var pccCellOf=new WeakMap,pccLineObserver=new ResizeObserver((entries)=>{"
+	"var pccPlaceOf=new WeakMap,pccLineObserver=new ResizeObserver((entries)=>{"
 	"let counts=new Map;"
-	"for(let cell of new Set(entries.map(({target})=>pccCellOf.get(target)))){"
+	"for(let{cell,row}of new Set(entries.map(({target})=>pccPlaceOf.get(target)))){"
 	'let pre=cell.querySelector(":scope>pre:only-child,:scope>:only-child>pre:only-child"),'
 	"lineHeight=pre?parseFloat(getComputedStyle(pre).lineHeight):0,"
 	"hidden=cell.scrollHeight-cell.clientHeight;"
-	"if(cell.parentElement)"
-	"counts.set(cell.parentElement,hidden>1&&lineHeight>0?Math.ceil((hidden-1)/lineHeight):0)}"
+	"counts.set(row,hidden>1&&lineHeight>0?Math.ceil((hidden-1)/lineHeight):0)}"
 	"for(let[row,lines]of counts)"
 	'if(lines>0)row.dataset.pccMore=`(${lines} more line${lines===1?"":"s"})`;'
 	"else delete row.dataset.pccMore});"
 	"function pccCountLines(cell){"
 	"let row=cell?.parentElement;if(!row)return;"
-	"let parts=[cell,...cell.children];"
-	"for(let part of parts){pccCellOf.set(part,cell);pccLineObserver.observe(part)}"
+	"let place={cell,row},parts=[cell,...cell.children];"
+	"for(let part of parts){pccPlaceOf.set(part,place);pccLineObserver.observe(part)}"
 	"return()=>{"
 	"for(let part of parts)pccLineObserver.unobserve(part);"
 	"if(!cell.isConnected)delete row.dataset.pccMore}}"
