@@ -272,7 +272,7 @@ def test_js_syntax_error_is_reported_for_a_line_longer_than_a_pipe_holds() -> No
 
 
 def test_every_patched_js_file_has_an_input_type() -> None:
-	assert {rel for rel in patcher.patterns(True) if rel.endswith("js")} == set(patcher.JS_INPUT_TYPES)
+	assert {rel for rel in patcher.patterns() if rel.endswith("js")} == set(patcher.JS_INPUT_TYPES)
 
 
 @needs_node

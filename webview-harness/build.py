@@ -75,7 +75,7 @@ def build(target: Path, stock: bool) -> None:
 	if (target / "webview").resolve().is_relative_to(patcher.EXTENSIONS_ROOT.resolve()):
 		sys.exit(f"{target} is among the installed extensions, which must not get the harness's hooks")
 
-	files    = patcher.patterns(True)
+	files    = patcher.patterns()
 	problems = []
 	assert HOOKS.keys() <= files.keys(), (HOOKS.keys(), files.keys())
 	for rel, features in files.items():

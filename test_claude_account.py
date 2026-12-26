@@ -190,8 +190,8 @@ def test_mythos_only_where_the_account_has_it(home: Path, has_mythos: bool) -> N
 	write_choices(home, {"mythos": ["max" if has_mythos else "default"], "projects": {"/w": "max"}})
 	rows = [{"value": model, "resolvedModel": model} for model, _ in patcher.MODEL_LINEUP if model != patcher.MYTHOS]
 	window = open_window(home, "/w", expressions=(
-		patcher.cli_settings(patcher.MODEL_LINEUP),
-		f"({patcher.models_fixup(patcher.MODEL_LINEUP)})({json.dumps({'models': rows})})",
+		patcher.cli_settings(),
+		f"({patcher.models_fixup()})({json.dumps({'models': rows})})",
 	))
 	settings, response = window["values"]
 	assert window["hasMythos"] is has_mythos

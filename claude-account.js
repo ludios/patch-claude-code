@@ -24,9 +24,9 @@
 //
 // "projects" gives a directory and everything in it an account; the
 // innermost directory wins. "mythos" lists the accounts that can use Mythos,
-// which the windows of the others then don't offer. Without it, every window
-// does. The file isn't in the projects, because a repository that somebody
-// else wrote must not choose the account.
+// which the windows of the others then don't offer ([] if none can). Without
+// it, every window does. The file isn't in the projects, because a
+// repository that somebody else wrote must not choose the account.
 // oxlint-disable-next-line no-unused-expressions -- patch-claude-code calls it
 ((vscode) => {
 	const fs = require("node:fs");

@@ -5,11 +5,10 @@ Run this after every update of the extension, then reload the VS Code window. It
 PATH, on NixOS also patchelf, and claude-account.js, copy-as-markdown.js and commit-links.js in its
 own directory.
 
-Usage: patch-claude-code [--undo] [--no-mythos]
+Usage: patch-claude-code [--undo]
 
-  --undo       Restore the original files, and delete the files that this script created. The native
-               binary keeps its interpreter, because it can't run on NixOS without it.
-  --no-mythos  Leave Mythos out of the model picker, if none of your accounts has access to it.
+  --undo  Restore the original files, and delete the files that this script created. The native
+          binary keeps its interpreter, because it can't run on NixOS without it.
 
 What changes for the user:
 
@@ -1423,10 +1422,10 @@ DEFAULT_MODEL = "claude-opus-5-5"
 STAND_INS = {MYTHOS: "claude-fable-5-2"}
 
 
-def cli_settings(lineup: list[tuple[str, str]]) -> str:
+def cli_settings() -> str:
 	"""Return a JS expression for the chat CLI's model settings. They make DEFAULT_MODEL the default,
-	and replace the model picker's built-in rows with `lineup`, (model ID, label) pairs in order. A
-	model that is set explicitly still wins over the default.
+	and replace the model picker's built-in rows with MODEL_LINEUP. A model that is set explicitly
+	still wins over the default.
 
 	If the window's account doesn't have Mythos (see claude_account), the row for it is left out.
 	All accounts share ~/.claude/settings.json, so a pick of Mythos under another account is also
@@ -1436,7 +1435,7 @@ def cli_settings(lineup: list[tuple[str, str]]) -> str:
 	drops Mythos when it lacks the server's model list. It appends the session's model if that is
 	missing, and describes each lineup row as "Custom model (<ID>)". models_fixup corrects the order
 	and the texts, and adds the missing rows that have a stand-in."""
-	options = [{"model": model, "label": label} for model, label in lineup]
+	options = [{"model": model, "label": label} for model, label in MODEL_LINEUP]
 	settings = js_literal({
 		"env":         {"ANTHROPIC_DEFAULT_MODEL": DEFAULT_MODEL},
 		"modelPicker": {"replaceBuiltInOptions": True, "options": options},
@@ -1449,23 +1448,21 @@ def cli_settings(lineup: list[tuple[str, str]]) -> str:
 	)
 
 
-def models_fixup(lineup: list[tuple[str, str]]) -> str:
+def models_fixup() -> str:
 	"""Return a JS function expression that takes the CLI's response to initialize(), and returns it
-	with its model rows replaced by these: the Default row, a row for each (model ID, label) pair of
-	`lineup` in order, and then any other rows that the CLI added. A lineup row shows only its
-	label.
+	with its model rows replaced by these: the Default row, the rows of MODEL_LINEUP, and then any
+	other rows that the CLI added. A lineup row shows only its label.
 
 	A lineup row that the CLI left out is copied from its stand-in (see STAND_INS), unless it
 	doesn't have one or the CLI listed the model as unavailable. If the window's account doesn't
-	have Mythos, `lineup` counts as not having it either."""
-	stand_ins = {model: STAND_INS[model] for model, _ in lineup if model in STAND_INS}
+	have Mythos, the row for Mythos is left out."""
 	# The CLI returns only the Default row, the lineup's rows and the session's model, so a stand-in
 	# from outside the lineup wouldn't be there to copy.
-	assert set(stand_ins.values()) <= {model for model, _ in lineup}, stand_ins
+	assert set(STAND_INS.values()) <= {model for model, _ in MODEL_LINEUP}, STAND_INS
 	return (
 		"(r)=>{let m=r?.models;if(!Array.isArray(m))return r;"
-		f"let L={js_literal(lineup)}.filter(([id])=>pccAccount.hasMythos||id!=={js_literal(MYTHOS)}),"
-		f"S={js_literal(stand_ins)},u=r.unavailable_models??[],"
+		f"let L={js_literal(MODEL_LINEUP)}.filter(([id])=>pccAccount.hasMythos||id!=={js_literal(MYTHOS)}),"
+		f"S={js_literal(STAND_INS)},u=r.unavailable_models??[],"
 		'o=m.filter((x)=>x.value!=="default"),f=(id,rows)=>rows.find((x)=>x.resolvedModel===id);'
 		'return{...r,models:[...m.filter((x)=>x.value==="default"),...L.flatMap(([id,label])=>{'
 		"let x=f(id,o);"
@@ -1475,10 +1472,9 @@ def models_fixup(lineup: list[tuple[str, str]]) -> str:
 	)
 
 
-def model_picker(mythos: bool) -> Feature:
-	"""Offer MODEL_LINEUP in the model picker, without Mythos if `mythos` is false or the window's
-	account doesn't have it, and make DEFAULT_MODEL the default."""
-	lineup = [entry for entry in MODEL_LINEUP if mythos or entry[0] != MYTHOS]
+def model_picker() -> Feature:
+	"""Offer MODEL_LINEUP in the model picker, without Mythos if the window's account doesn't have
+	it, and make DEFAULT_MODEL the default."""
 	return {
 		"webview/index.js": [
 			# Hide the Default row in the model picker. While the user hasn't set a model, the
@@ -1495,14 +1491,14 @@ def model_picker(mythos: bool) -> Feature:
 			        r'\4(\2??[]).filter((m)=>m.value!=="default"))'),
 		],
 		"extension.js": [
-			# Launch the chat's CLI with `lineup` in its model picker and DEFAULT_MODEL as its
+			# Launch the chat's CLI with MODEL_LINEUP in its model picker and DEFAULT_MODEL as its
 			# default. The SDK passes both as --settings, which win over ~/.claude/settings.json but
 			# leave its other keys and env entries alone.
 			#
 			# Only the chat's options have a toolConfig. Their settingSources changes between
 			# versions.
 			Pattern(r"(?=toolConfig:\{)",
-			        "settings:" + cli_settings(lineup) + ","),
+			        "settings:" + cli_settings() + ","),
 
 			# Correct the order and labels of the model rows in the SDK's initialize(), from which
 			# the extension and the webview get every model list (see models_fixup).
@@ -1511,7 +1507,7 @@ def model_picker(mythos: bool) -> Feature:
 			# this.markInitializeWritten(). That call is only for the first initialize(), but the
 			# statement runs for every one.
 			Pattern(r"(?<=this\.markInitializeWritten\(\)\})let (ID)=\(await (ID)\)\.response;",
-			        r"let \1=(" + models_fixup(lineup) + r")((await \2).response);"),
+			        r"let \1=(" + models_fixup() + r")((await \2).response);"),
 		],
 	}
 
@@ -1729,9 +1725,9 @@ def sign_in() -> Feature:
 	}
 
 
-def patterns(mythos: bool) -> dict[str, dict[str, Patterns]]:
+def patterns() -> dict[str, dict[str, Patterns]]:
 	"""Return {path of a file, relative to the extension directory: {name of a feature: its patterns
-	for that file}}. `mythos` says whether the model picker includes Mythos.
+	for that file}}.
 
 	The names are for the messages about patterns that couldn't be applied. No feature may depend on
 	another one having been applied before it."""
@@ -1754,7 +1750,7 @@ def patterns(mythos: bool) -> dict[str, dict[str, Patterns]]:
 		"context usage":    context_usage(),
 		"thinking tokens":  thinking_tokens(),
 		"claude account":   claude_account(),
-		"model picker":     model_picker(mythos),
+		"model picker":     model_picker(),
 		"background tasks": background_tasks(),
 		"session tabs":     session_tabs(),
 		"sign-in":          sign_in(),
@@ -2086,10 +2082,9 @@ def undo_dir(ext_dir: Path) -> None:
 
 def main() -> None:
 	args = sys.argv[1:]
-	if not set(args) <= {"--undo", "--no-mythos"}:
-		sys.exit("usage: patch-claude-code [--undo] [--no-mythos]")
-	undo   = "--undo" in args
-	mythos = "--no-mythos" not in args
+	if not set(args) <= {"--undo"}:
+		sys.exit("usage: patch-claude-code [--undo]")
+	undo = "--undo" in args
 	if not undo and shutil.which("node") is None:
 		sys.exit("node is not on the PATH; it is needed to check the syntax of the patched JS files")
 
@@ -2105,7 +2100,7 @@ def main() -> None:
 		print(f"skipped, because VS Code doesn't load a directory without a package.json: {', '.join(leftovers)}")
 	if not installed:
 		sys.exit(f"none of the {EXTENSION_GLOB} directories under {EXTENSIONS_ROOT} has a package.json")
-	results = patch_in_parallel(installed, patterns(mythos), nixos_interpreter())
+	results = patch_in_parallel(installed, patterns(), nixos_interpreter())
 	for ext_dir in installed:
 		if results[ext_dir]:
 			print(f"\n{version_name(ext_dir)}:")
