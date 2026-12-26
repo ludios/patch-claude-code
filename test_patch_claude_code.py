@@ -392,6 +392,35 @@ def element(children: object = None, **props: object) -> dict[str, object]:
 
 
 @needs_node
+def test_only_unused_signatures_are_left_out_of_saved_thoughts() -> None:
+	"""The function that the extension's answers go through must drop the signatures of thoughts
+	without text, keep everything else, and leave the messages that it was given as they were."""
+	upstream = "class Host{stampReplayedFrames(e){return this.stampReplayedNarrationHints?stamp(e):e}}"
+	patched, problems = patcher.apply_patterns("test", upstream, patcher.saved_thoughts()["extension.js"])
+	assert not problems
+
+	def thought(text: str, **more: str) -> dict[str, str]:
+		return {"type": "thinking", "thinking": text, **more}
+	def message(*content: object) -> dict[str, object]:
+		return {"type": "assistant", "uuid": "u", "message": {"id": "m", "content": list(content)}}
+	text = {"type": "text", "text": "Hi", "signature": "kept"}
+	given = [
+		message(thought("", signature="s1"), text),
+		message(thought(" \n", signature="s2")),
+		message(thought("Hm", signature="s3")),
+		{"type": "user", "message": {"role": "user", "content": "Hello"}},
+		{"type": "system"},
+	]
+	expected = [message(thought(""), text), message(thought(" \n")), *given[2:]]
+	script = (
+		patched + f";let given={json.dumps(given)},host=new Host,results=[!1,!0].map((stamps)=>"
+		"{host.stampReplayedNarrationHints=stamps;return host.stampReplayedFrames(given)});"
+		"function stamp(messages){return messages.slice()}console.log(JSON.stringify([given,...results]))"
+	)
+	result = subprocess.run(["node", "-e", script], check=True, stdout=subprocess.PIPE, text=True)
+	assert json.loads(result.stdout) == [given, expected, expected]
+
+
 def test_call_summary() -> None:
 	"""Each case is a tool's name, its input, the header that the webview
 	makes for the call (None: making it fails), and the expected summary."""
