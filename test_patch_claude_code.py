@@ -392,8 +392,8 @@ def element(children: object = None, **props: object) -> dict[str, object]:
 
 
 @needs_node
-def test_only_unused_signatures_are_left_out_of_saved_thoughts() -> None:
-	"""The function that the extension's answers go through must drop the signatures of thoughts
+def test_only_unused_signatures_of_saved_thoughts_are_shortened() -> None:
+	"""The function that the extension's answers go through must shorten the signatures of thoughts
 	without text, keep everything else, and leave the messages that it was given as they were."""
 	upstream = "class Host{stampReplayedFrames(e){return this.stampReplayedNarrationHints?stamp(e):e}}"
 	patched, problems = patcher.apply_patterns("test", upstream, patcher.saved_thoughts()["extension.js"])
@@ -404,14 +404,20 @@ def test_only_unused_signatures_are_left_out_of_saved_thoughts() -> None:
 	def message(*content: object) -> dict[str, object]:
 		return {"type": "assistant", "uuid": "u", "message": {"id": "m", "content": list(content)}}
 	text = {"type": "text", "text": "Hi", "signature": "kept"}
+	malformed = [None, 5, {"type": "thinking", "thinking": 5, "signature": "s4"}, {"type": "thinking", "signature": "s5"}]
 	given = [
-		message(thought("", signature="s1"), text),
+		message(thought("", signature="s1"), text, *malformed),
 		message(thought(" \n", signature="s2")),
 		message(thought("Hm", signature="s3")),
+		message(thought("")),
 		{"type": "user", "message": {"role": "user", "content": "Hello"}},
 		{"type": "system"},
 	]
-	expected = [message(thought(""), text), message(thought(" \n")), *given[2:]]
+	expected = [
+		message(thought("", signature="-"), text, *malformed),
+		message(thought(" \n", signature="-")),
+		*given[2:],
+	]
 	script = (
 		patched + f";let given={json.dumps(given)},host=new Host,results=[!1,!0].map((stamps)=>"
 		"{host.stampReplayedNarrationHints=stamps;return host.stampReplayedFrames(given)});"

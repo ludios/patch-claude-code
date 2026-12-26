@@ -44,6 +44,7 @@ What changes for the user:
 - A chat's tab has a spinning logo while its session or a background task runs. After a turn, a
   spinner says how many background tasks still run, and names those that have a description.
 - The Sessions list opens ordinary chat tabs.
+- A chat with many thoughts reopens with less data to load.
 - Signing in to Claude Code doesn't open a browser, except through some gateways.
 - On NixOS, the extension's native binary can run.
 
@@ -1732,25 +1733,25 @@ def session_tabs() -> Feature:
 
 
 def saved_thoughts() -> Feature:
-	"""Send saved thoughts to the webview without their signatures, unless it uses them."""
+	"""Send saved thoughts to the webview without those signatures that it doesn't decode."""
 	return {
 		"extension.js": [
-			# Leave out the signature of each saved thought that doesn't have any text, which most
-			# don't. A signature is encrypted data for the API, often several kB. The webview uses it
-			# only to tell the kinds of thoughts with text apart, but keeps it in memory. In five
-			# chats, these signatures were 17 to 42% of what the webview got when the chat was
-			# reopened, and 44 to 73% after compression, because encrypted data hardly compresses.
+			# Shorten the signature of each saved thought that doesn't have any text, which most
+			# don't, to "-". A signature is encrypted data for the API, often several kB, and hardly
+			# compresses. The webview decodes it only for a thought with text, to tell what kind it
+			# is. For one without text, it only checks whether there is a signature.
 			#
-			# This function gets the messages of each answer with saved messages, right before the
-			# answer is sent. They are copied, not changed, because the extension can still use them:
-			# it saves a session that comes from the web from the same objects.
+			# This function gets the messages of each answer with saved messages. It copies those
+			# that it changes, because the extension saves a session that comes from the web from
+			# the same objects. A block that isn't as expected stays as it is, for upstream to
+			# handle.
 			Pattern(r"(stampReplayedFrames\((ID)\)\{return) (this\.stampReplayedNarrationHints\?ID\(\2\):\2)\}",
 			        r"\1(\3).map((frame)=>{let content=frame.message?.content,"
-			        r'isUnused=(block)=>block.type==="thinking"&&block.signature&&!block.thinking?.trim();'
+			        r'isUnused=(block)=>block?.type==="thinking"&&block.signature'
+			        r'&&typeof block.thinking==="string"&&!block.thinking.trim();'
 			        r"if(!Array.isArray(content)||!content.some(isUnused))return frame;"
-			        r"return{...frame,message:{...frame.message,content:content.map((block)=>{"
-			        r"if(!isUnused(block))return block;"
-			        r"let{signature,...others}=block;return others})}}})}"),
+			        r"return{...frame,message:{...frame.message,content:content.map((block)=>"
+			        r'isUnused(block)?{...block,signature:"-"}:block)}}})}'),
 		],
 	}
 
