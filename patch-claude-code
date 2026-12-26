@@ -19,8 +19,9 @@ What changes for the user:
 - Replies, inline code and tables are restyled for easier reading. Answers to /btw questions get
   the text color of replies.
 - The user's prompts stand out, are shown in full, and scroll away with their turns.
-- A long chat keeps four times as many messages, and loads those from before a compaction by itself
-  up to that number. A click on "Show older messages" loads about four times as many.
+- A long chat keeps four times as many rows as upstream's. A reopened one loads messages from before
+  a compaction by itself until it has about 2,400 rows, and a click on "Show older messages" loads
+  about 800 more.
 - A reply's timestamp and buttons don't add space around it. The dots beside the chat's rows are
   level with the text. Scrollbars look like VS Code's.
 - Bash and PowerShell commands wrap, and clipped plain-text input or output says how many lines are
@@ -512,71 +513,74 @@ def prompts() -> Feature:
 	}
 
 
-# How many rows a chat keeps. A reopened chat also loads messages from before a compaction by itself
-# until it has this many rows. Upstream keeps 600.
+# The number of rows above which a chat drops older ones, and up to which a reopened chat loads
+# messages from before a compaction by itself. Upstream drops rows above 600.
 CHAT_ROWS = 4 * 600
 
-# How many more rows a click on "Show older messages" loads, at least. Upstream loads one page, of
-# about 200.
+# How many more rows a click on "Show older messages" loads. The last page can exceed this number.
+# Upstream loads one page, of about 200.
 ROWS_PER_CLICK = 4 * 200
 
 
 def long_chats() -> Feature:
 	"""Keep and load more messages of a long chat, but not all, because a chat gets slower with each
-	row: at 8,000 rows, one took 5 s to open."""
+	row: at 8,000 rows, opening one took 5 s of main-thread time."""
 	return {
 		"webview/index.js": [
-			# Keep CHAT_ROWS rows when a chat grows or is reopened.
+			# Keep more rows when a chat grows or is reopened.
 			#
-			# Above the limit, upstream drops older rows of each kind that has too many. If prompts,
+			# Above a limit, upstream drops older rows of each kind that has too many. If prompts,
 			# replies or notices are among them, there is a "Show older messages" button. If only
 			# tool calls and thoughts are, the old look doesn't show that anything is missing.
 			#
-			# The second number is how many tool calls and thoughts stay however many rows of the
-			# other kind there are. As upstream, make it half of the limit. Upstream raises both
-			# limits by the number of rows that were loaded from before a compaction.
-			Pattern((r"(?P<head>var (?P<limit>ID)=)\d+(?P<until_floor>,(?P<floor>ID)=)\d+"
+			# The second number is the lowest limit for tool calls and thoughts, whatever the number
+			# of prompts, replies and notices. As upstream, make it half of the first. Upstream
+			# raises the limits by the number of rows that "Show older messages" has added.
+			Pattern((r"(?P<head>var (?P<limit>ID)=)600(?P<until_floor>,(?P<floor>ID)=)300"
 			         r"(?=,[^;]*;function ID\((?P<others>ID)\)\{return Math\.max\((?P=floor),(?P=limit)-(?P=others)\)\}"
 			         r"[\s\S]*?if\((?P<rows>ID)\.length<=(?P=limit)\)return\{messages:(?P=rows),removedIndices:\[\]\};)"),
 			        rf"\g<head>{CHAT_ROWS}\g<until_floor>{CHAT_ROWS // 2}"),
 
 			# Load the messages from before the last compaction when a chat is reopened, until it
-			# has CHAT_ROWS rows. After that, a click on "Show older messages" loads at least
-			# ROWS_PER_CLICK more. Upstream loads one page of them per click.
+			# has CHAT_ROWS rows. After that, a click on "Show older messages" loads ROWS_PER_CLICK
+			# more. Upstream loads one page of them per click.
 			#
 			# pccGoal has the number of rows to load up to. A callback ref on the button's container
 			# now loads the next page for each new `before`, the ID of the message that the page
 			# precedes, until the chat has that many rows. The button goes away when there is
 			# nothing older. The timeout is there because a page is drawn while the function that
-			# loaded it is still running.
+			# loaded it is still running. A click raises pccGoal. It goes back to CHAT_ROWS when the
+			# chat has fewer rows than that, as after a reload of the session.
 			#
 			# For each `before`, pccTried has the chat's first row at the last try. The same ID is
 			# tried again only if that row has changed, as after a reload of the session. Otherwise,
 			# IDs that lead back to each other could keep the chat loading forever. If a load fails,
 			# the button and upstream's message stay for the user to try again.
 			#
-			# The end of the chat stays in place while the chat loads by itself. Upstream scrolls up
-			# by up to half the chat's height if the button is in view, to show what was added. That
-			# would move a reopened chat away from its end if little was said since the compaction,
-			# and the chat would stop following new output. So it happens only once a click has
-			# raised pccGoal.
+			# If the button is in view, upstream scrolls up by up to half the chat's height, to show
+			# what was added. That now happens only for the first page after a click (pccClicked).
+			# Otherwise, it would move a reopened chat away from its end if little was said since
+			# the compaction, and the chat would stop following new output.
 			Pattern((r"(?P<head>function ID\(\{session:(?P<session>ID),before:(?P<before>ID),scrollerRef:ID,endRef:ID,"
 			         r"scrolledAwayRef:ID\}\)\{let )"
 			         r"(?P<until_scroll>(?P<container_ref>ID)=(?P<use_ref>ID)\(null\),(?:(?!function ID\(\{)[\s\S])*?,ID=)"
-			         r"(?P<until_ref>(?P<visible_height>ID)>0\?Math\.max\(0,ID\.clientHeight/2-(?P=visible_height)\):0"
+			         r"(?P<visible_height>ID)>0(?P<until_ref>\?Math\.max\(0,ID\.clientHeight/2-(?P=visible_height)\):0"
 			         r",(?:(?!function ID\(\{)[\s\S])*?"
 			         r'async function (?P<load>ID)\(\)\{ID\(\{before:(?P=before),state:"loading"\}\);'
 			         r'[^{}]*(?:\{[^{}]*\}[^{}]*)*\}return ID\("div",\{ref:)(?P=container_ref)'
 			         r"(?P<until_click>,className:ID\.olderMessages,[^{}]*\{onClick:)\(\)=>void (?P=load)\(\)"),
-			        rf"\g<head>pccGoal=\g<use_ref>({CHAT_ROWS}),pccTried=\g<use_ref>(new Map),"
-			        rf"\g<until_scroll>pccGoal.current>{CHAT_ROWS}&&\g<until_ref>(pccNode)=>{{"
+			        r"\g<head>pccGoal=\g<use_ref>(0),pccClicked=\g<use_ref>(!1),pccTried=\g<use_ref>(new Map),"
+			        r"\g<until_scroll>pccClicked.current&&(pccClicked.current=!1,\g<visible_height>>0)"
+			        r"\g<until_ref>(pccNode)=>{"
 			        r"\g<container_ref>.current=pccNode;"
 			        r"let pccRows=\g<session>.messages.peek();"
+			        rf"if(pccRows.length<{CHAT_ROWS})pccGoal.current={CHAT_ROWS};"
 			        r"if(pccNode&&pccRows.length<pccGoal.current&&pccTried.current.get(\g<before>)!==pccRows[0]){"
 			        r"pccTried.current.set(\g<before>,pccRows[0]);"
 			        r"setTimeout(\g<load>)}}\g<until_click>()=>{"
 			        r"let pccRows=\g<session>.messages.peek();"
-			        rf"pccGoal.current=Math.max(pccGoal.current,pccRows.length+{ROWS_PER_CLICK});"
+			        rf"pccGoal.current=pccRows.length+{ROWS_PER_CLICK};"
+			        r"pccClicked.current=!0;"
 			        r"pccTried.current.set(\g<before>,pccRows[0]);"
 			        r"\g<load>()}"),
 		],
