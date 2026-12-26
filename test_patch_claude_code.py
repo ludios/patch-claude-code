@@ -380,6 +380,7 @@ def test_a_run_waits_for_another_one_before_it_lists_the_versions(
 	monkeypatch.setattr(patcher, "patch_in_parallel", patch_in_parallel)
 	monkeypatch.setattr(patcher, "undo_dir", changed.append)
 	monkeypatch.setattr(patcher, "EXTENSIONS_ROOT", tmp_path)
+	monkeypatch.setattr(patcher, "CLI_LINK", tmp_path / "claude")
 	monkeypatch.setattr(patcher, "nixos_interpreter", lambda: None)
 	monkeypatch.setattr(patcher.shutil, "which", lambda name: name)
 	monkeypatch.setattr(sys, "argv", ["patch-claude-code", *args])
@@ -427,29 +428,30 @@ def test_only_the_newest_version_must_patch_fully(
 	assert linked == [tmp_path / "anthropic.claude-code-2.1.10"] * 2
 
 
+def version_dir(version: str) -> Path:
+	"""Return the directory of that version of the extension."""
+	return patcher.EXTENSIONS_ROOT / f"anthropic.claude-code-{version}-linux-x64"
+
+
+def native_binary(version: str) -> Path:
+	"""Return the path of the native binary of that version of the extension."""
+	return version_dir(version) / patcher.NATIVE_BINARY
+
+
 @pytest.fixture
 def cli_link(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 	"""Return the path that the patcher takes for ~/bin/claude, where nothing exists yet. Versions
-	2.1.9 and 2.1.10 of the extension are installed, each with a native binary that runs."""
+	2.1.9 and 2.1.10 of the extension each have a native binary that runs if its argument is
+	--version."""
 	monkeypatch.setattr(patcher, "EXTENSIONS_ROOT", tmp_path / "extensions")
 	monkeypatch.setattr(patcher, "CLI_LINK", tmp_path / "bin" / "claude")
 	patcher.CLI_LINK.parent.mkdir()
 	for version in ("2.1.9", "2.1.10"):
 		binary = native_binary(version)
 		binary.parent.mkdir(parents=True)
-		binary.write_text("#!/bin/sh\n")
+		binary.write_text('#!/bin/sh\n[ "$*" = --version ]\n')
 		binary.chmod(0o755)
 	return patcher.CLI_LINK
-
-
-def native_binary(version: str) -> Path:
-	"""Return the path of the native binary of that version of the extension."""
-	return patcher.EXTENSIONS_ROOT / f"anthropic.claude-code-{version}-linux-x64" / patcher.NATIVE_BINARY
-
-
-def update_cli_link(version: str) -> None:
-	"""Call the patcher's update_cli_link for that version of the extension."""
-	patcher.update_cli_link(patcher.EXTENSIONS_ROOT / f"anthropic.claude-code-{version}-linux-x64")
 
 
 # VS Code has deleted 2.1.8.
@@ -458,31 +460,35 @@ def test_a_link_to_an_older_version_is_updated(cli_link: Path, old: str) -> None
 	cli_link.symlink_to(native_binary(old))
 	# An interrupted run can leave this behind.
 	cli_link.with_name("claude" + patcher.TEMP_SUFFIX).symlink_to("anything")
-	update_cli_link("2.1.10")
+	patcher.update_cli_link(version_dir("2.1.10"))
 	assert cli_link.readlink() == native_binary("2.1.10")
 	assert list(cli_link.parent.iterdir()) == [cli_link]
 
 
 def test_a_relative_link_to_an_older_version_is_updated(cli_link: Path) -> None:
 	cli_link.symlink_to(os.path.relpath(native_binary("2.1.9"), cli_link.parent))
-	update_cli_link("2.1.10")
+	patcher.update_cli_link(version_dir("2.1.10"))
 	assert cli_link.readlink() == native_binary("2.1.10")
 
 
-def test_a_link_to_a_newer_version_or_to_something_else_is_left_alone(cli_link: Path, tmp_path: Path) -> None:
+def test_any_other_link_is_left_alone(
+	cli_link: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
 	other_root = tmp_path / "other" / native_binary("2.1.8").relative_to(tmp_path)
-	for target in (native_binary("2.1.10"), other_root, native_binary("2.1.8").parent, Path("claude-2.1.8")):
+	for target in (native_binary("2.1.10"), native_binary("2.1.9"), other_root, native_binary("2.1.8").parent,
+	               Path("claude-2.1.8")):
 		cli_link.symlink_to(target)
-		update_cli_link("2.1.9")
+		patcher.update_cli_link(version_dir("2.1.9"))
 		assert cli_link.readlink() == target
+		assert capsys.readouterr().out == ""
 		cli_link.unlink()
 
 
 def test_a_file_or_nothing_in_place_of_the_link_is_left_alone(cli_link: Path) -> None:
-	update_cli_link("2.1.10")
+	patcher.update_cli_link(version_dir("2.1.10"))
 	assert not os.path.lexists(cli_link)
 	cli_link.write_text("the user's own")
-	update_cli_link("2.1.10")
+	patcher.update_cli_link(version_dir("2.1.10"))
 	assert not cli_link.is_symlink()
 	assert cli_link.read_text() == "the user's own"
 
@@ -493,7 +499,7 @@ def test_the_link_is_left_alone_if_the_newer_binary_does_not_run(
 ) -> None:
 	cli_link.symlink_to(native_binary("2.1.9"))
 	native_binary("2.1.10").write_text(script)
-	update_cli_link("2.1.10")
+	patcher.update_cli_link(version_dir("2.1.10"))
 	assert cli_link.readlink() == native_binary("2.1.9")
 	assert "still points at 2.1.9-linux-x64, not at 2.1.10-linux-x64: " in capsys.readouterr().out
 
@@ -503,7 +509,7 @@ def test_a_link_that_cannot_be_replaced_does_not_end_the_run(
 ) -> None:
 	cli_link.symlink_to(native_binary("2.1.9"))
 	cli_link.with_name("claude" + patcher.TEMP_SUFFIX).mkdir()
-	update_cli_link("2.1.10")
+	patcher.update_cli_link(version_dir("2.1.10"))
 	assert cli_link.readlink() == native_binary("2.1.9")
 	assert "still points at 2.1.9-linux-x64, not at 2.1.10-linux-x64: " in capsys.readouterr().out
 
