@@ -1500,10 +1500,10 @@ def model_picker() -> Feature:
 			# default. The SDK passes both as --settings, which win over ~/.claude/settings.json but
 			# leave its other keys and env entries alone.
 			#
-			# Only the chat's options have a toolConfig. Their settingSources changes between
-			# versions.
-			Pattern(r"(?=toolConfig:\{)",
-			        "settings:" + cli_settings() + ","),
+			# Upstream's own settings for the launch are kept. They can turn off hooks or MCP servers,
+			# or be undefined.
+			Pattern(r"(?<=[,{]settings:)(ID\(\{switchedOffMcpServers:[^{}]*\}\))(?=,)",
+			        r"{...\1,..." + cli_settings() + "}"),
 
 			# Correct the order and labels of the model rows in the SDK's initialize(), from which
 			# the extension and the webview get every model list (see models_fixup).
