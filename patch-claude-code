@@ -8,7 +8,8 @@ own directory.
 Usage: patch-claude-code [--undo]
 
   --undo  Restore the original files, and delete the files that this script created. The native
-          binary keeps its interpreter, because it can't run on NixOS without it.
+          binary keeps its interpreter, because it can't run on NixOS without it. ~/bin/claude
+          isn't changed.
 
 What changes for the user:
 
@@ -46,6 +47,8 @@ What changes for the user:
 - A chat with many thoughts reopens with less data to load.
 - Signing in to Claude Code doesn't open a browser, except through some gateways.
 - On NixOS, the extension's native binary can run.
+- If ~/bin/claude is a symlink to the native binary of an older version, it becomes a symlink to that
+  of the newest one.
 
 Each feature has a function that returns its patterns for all the files that it changes, such as
 fold_rows(). The constants and functions that only one feature uses come right before its function.
@@ -99,6 +102,7 @@ from pathlib import Path
 EXTENSIONS_ROOT = Path.home() / ".vscode-server" / "extensions"
 EXTENSION_GLOB  = "anthropic.claude-code-*"
 NATIVE_BINARY   = "resources/native-binary/claude"
+CLI_LINK        = Path.home() / "bin" / "claude"
 BACKUP_SUFFIX   = ".orig-font"
 
 # A file's new contents are written under this suffix first, and then renamed over the old file.
@@ -1811,12 +1815,15 @@ def patterns() -> dict[str, dict[str, Patterns]]:
 	return files
 
 
+def version_key(ext_dir: Path) -> list[int]:
+	"""Return a key that sorts directories of the extension by version, oldest first."""
+	digits = re.findall(r"\d+", ext_dir.name)
+	return [int(d) for d in digits]
+
+
 def extension_dirs() -> list[Path]:
 	"""Return matching extension directories, newest version last. Raises SystemExit when none
 	exist."""
-	def version_key(path: Path) -> list[int]:
-		digits = re.findall(r"\d+", path.name)
-		return [int(d) for d in digits]
 	dirs = sorted(EXTENSIONS_ROOT.glob(EXTENSION_GLOB), key=version_key)
 	if not dirs:
 		sys.exit(f"no {EXTENSION_GLOB} directories under {EXTENSIONS_ROOT}")
@@ -2136,9 +2143,37 @@ def undo_all() -> None:
 		undo_dir(ext_dir)
 
 
+def update_cli_link(ext_dir: Path) -> None:
+	"""If CLI_LINK is a symlink to the native binary of an older version than the one in `ext_dir`,
+	point it at the binary in `ext_dir`, provided that this binary runs. VS Code may already have
+	deleted the older version.
+
+	Anything else at CLI_LINK is left alone, and so is its absence, because not every machine gets
+	its `claude` from the extension."""
+	if not CLI_LINK.is_symlink():
+		return
+	target = CLI_LINK.readlink()
+	if not target.match(str(EXTENSIONS_ROOT / EXTENSION_GLOB / NATIVE_BINARY)):
+		return
+	old_dir = target.parents[len(Path(NATIVE_BINARY).parts) - 1]
+	if version_key(old_dir) >= version_key(ext_dir):
+		return
+	binary = ext_dir / NATIVE_BINARY
+	try:
+		subprocess.run([binary, "--version"], check=True, capture_output=True)
+	except (OSError, subprocess.CalledProcessError) as error:
+		print(f"{CLI_LINK} still points at {version_name(old_dir)}, because the newer binary doesn't run: {error}")
+		return
+	temp = CLI_LINK.with_name(CLI_LINK.name + TEMP_SUFFIX)
+	temp.unlink(missing_ok=True)
+	temp.symlink_to(binary)
+	temp.replace(CLI_LINK)
+	print(f"{CLI_LINK} now points at {version_name(ext_dir)} instead of {version_name(old_dir)}")
+
+
 def patch_all() -> None:
-	"""Patch every version of the extension that VS Code loads, and print the problems. Raises
-	SystemExit if there are any in the newest version."""
+	"""Patch every version of the extension that VS Code loads, print the problems, and update
+	CLI_LINK. Raises SystemExit if there are any problems in the newest version."""
 	dirs = extension_dirs()
 	installed = [ext_dir for ext_dir in dirs if (ext_dir / "package.json").is_file()]
 	leftovers = [version_name(ext_dir) for ext_dir in dirs if ext_dir not in installed]
@@ -2152,6 +2187,8 @@ def patch_all() -> None:
 			print(f"\n{version_name(ext_dir)}:")
 			print(textwrap.indent("\n".join(results[ext_dir]), "  "))
 	newest = installed[-1]
+	# A pattern that didn't match doesn't keep the native binary from running.
+	update_cli_link(newest)
 	if results[newest]:
 		# In a log file, the message on stderr would otherwise come before the problems.
 		sys.stdout.flush()
