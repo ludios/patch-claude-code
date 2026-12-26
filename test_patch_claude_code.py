@@ -18,7 +18,6 @@ import shutil
 import subprocess
 import sys
 import threading
-import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -358,21 +357,41 @@ def test_status_board_redraws_its_lines_on_a_terminal(monkeypatch: pytest.Monkey
 	)
 
 
-def test_a_second_run_waits_for_the_first(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-	ended = []
-	def second_run() -> None:
-		with patcher.only_run(tmp_path):
-			ended.append("second")
-	thread = threading.Thread(target=second_run, daemon=True)
+@pytest.mark.parametrize("args", [[], ["--undo"]])
+def test_a_run_waits_for_another_one_before_it_lists_the_versions(
+	args: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	def add_version(version: str) -> None:
+		ext_dir = tmp_path / f"anthropic.claude-code-{version}"
+		ext_dir.mkdir()
+		(ext_dir / "package.json").touch()
+	waits = threading.Event()
+	real_flock = patcher.fcntl.flock
+	def flock(fd: int, operation: int) -> None:
+		if not operation & patcher.fcntl.LOCK_NB:
+			waits.set()
+		real_flock(fd, operation)
+	changed = []
+	def patch_in_parallel(ext_dirs: list[Path], *_: object) -> dict[Path, list[str]]:
+		changed.extend(ext_dirs)
+		return {ext_dir: [] for ext_dir in ext_dirs}
+	monkeypatch.setattr(patcher.fcntl, "flock", flock)
+	monkeypatch.setattr(patcher, "patch_in_parallel", patch_in_parallel)
+	monkeypatch.setattr(patcher, "undo_dir", changed.append)
+	monkeypatch.setattr(patcher, "EXTENSIONS_ROOT", tmp_path)
+	monkeypatch.setattr(patcher, "nixos_interpreter", lambda: None)
+	monkeypatch.setattr(patcher.shutil, "which", lambda name: name)
+	monkeypatch.setattr(sys, "argv", ["patch-claude-code", *args])
+
+	add_version("2.1.9")
+	run = threading.Thread(target=patcher.main, daemon=True)
 	with patcher.only_run(tmp_path):
-		thread.start()
-		deadline = time.monotonic() + 10
-		while "waiting for another run" not in capsys.readouterr().out:
-			assert time.monotonic() < deadline, "the second run didn't wait"
-			time.sleep(0.01)
-		ended.append("first")
-	thread.join(timeout=10)
-	assert ended == ["first", "second"]
+		run.start()
+		assert waits.wait(timeout=10)
+		assert changed == []
+		add_version("2.1.10")
+	run.join(timeout=10)
+	assert [ext_dir.name for ext_dir in changed] == ["anthropic.claude-code-2.1.9", "anthropic.claude-code-2.1.10"]
 
 
 def test_only_the_newest_version_must_patch_fully(

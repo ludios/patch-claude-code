@@ -2129,13 +2129,43 @@ def undo_dir(ext_dir: Path) -> None:
 		print(f"  deleted {path.name}")
 
 
+def undo_all() -> None:
+	"""Undo the patches in every version of the extension."""
+	for ext_dir in extension_dirs():
+		print(f"{ext_dir.name}:")
+		undo_dir(ext_dir)
+
+
+def patch_all() -> None:
+	"""Patch every version of the extension that VS Code loads, and print the problems. Raises
+	SystemExit if there are any in the newest version."""
+	dirs = extension_dirs()
+	installed = [ext_dir for ext_dir in dirs if (ext_dir / "package.json").is_file()]
+	leftovers = [version_name(ext_dir) for ext_dir in dirs if ext_dir not in installed]
+	if leftovers:
+		print(f"skipped, because VS Code doesn't load a directory without a package.json: {', '.join(leftovers)}")
+	if not installed:
+		sys.exit(f"none of the {EXTENSION_GLOB} directories under {EXTENSIONS_ROOT} has a package.json")
+	results = patch_in_parallel(installed, patterns(), nixos_interpreter())
+	for ext_dir in installed:
+		if results[ext_dir]:
+			print(f"\n{version_name(ext_dir)}:")
+			print(textwrap.indent("\n".join(results[ext_dir]), "  "))
+	newest = installed[-1]
+	if results[newest]:
+		# In a log file, the message on stderr would otherwise come before the problems.
+		sys.stdout.flush()
+		sys.exit(f"\nFAILED to fully patch the newest version, {version_name(newest)}")
+	print("done: reload the VS Code window")
+
+
 @contextlib.contextmanager
 def only_run(directory: Path) -> Iterator[None]:
 	"""Keep the `with` block from running at the same time as that of another run of this script for
 	`directory`: wait until the other one has ended.
 
-	Two runs at once would write to the same .patching files. One could also save a file as the
-	original that the other has just patched.
+	Two runs at once would write to the same .patching files. One could also take a file that
+	the other has just patched for the original, and save it as the backup.
 
 	The lock is on the directory itself, so it doesn't leave a file behind. The kernel drops it once
 	this process and the workers that it forked have closed the directory or died."""
@@ -2158,32 +2188,16 @@ def main() -> None:
 	undo = "--undo" in args
 	if not undo and shutil.which("node") is None:
 		sys.exit("node is not on the PATH; it is needed to check the syntax of the patched JS files")
+	if not EXTENSIONS_ROOT.is_dir():
+		sys.exit(f"{EXTENSIONS_ROOT} is not a directory")
 
-	dirs = extension_dirs()
-	if undo:
-		with only_run(EXTENSIONS_ROOT):
-			for ext_dir in dirs:
-				print(f"{ext_dir.name}:")
-				undo_dir(ext_dir)
-		return
-	installed = [ext_dir for ext_dir in dirs if (ext_dir / "package.json").is_file()]
-	leftovers = [version_name(ext_dir) for ext_dir in dirs if ext_dir not in installed]
-	if leftovers:
-		print(f"skipped, because VS Code doesn't load a directory without a package.json: {', '.join(leftovers)}")
-	if not installed:
-		sys.exit(f"none of the {EXTENSION_GLOB} directories under {EXTENSIONS_ROOT} has a package.json")
+	# List the versions only once no other run is active, because VS Code can install one during the
+	# wait.
 	with only_run(EXTENSIONS_ROOT):
-		results = patch_in_parallel(installed, patterns(), nixos_interpreter())
-	for ext_dir in installed:
-		if results[ext_dir]:
-			print(f"\n{version_name(ext_dir)}:")
-			print(textwrap.indent("\n".join(results[ext_dir]), "  "))
-	newest = installed[-1]
-	if results[newest]:
-		# In a log file, the message on stderr would otherwise come before the problems.
-		sys.stdout.flush()
-		sys.exit(f"\nFAILED to fully patch the newest version, {version_name(newest)}")
-	print("done: reload the VS Code window")
+		if undo:
+			undo_all()
+		else:
+			patch_all()
 
 
 if __name__ == "__main__":
