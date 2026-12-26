@@ -463,6 +463,12 @@ def test_a_link_to_an_older_version_is_updated(cli_link: Path, old: str) -> None
 	assert list(cli_link.parent.iterdir()) == [cli_link]
 
 
+def test_a_relative_link_to_an_older_version_is_updated(cli_link: Path) -> None:
+	cli_link.symlink_to(os.path.relpath(native_binary("2.1.9"), cli_link.parent))
+	update_cli_link("2.1.10")
+	assert cli_link.readlink() == native_binary("2.1.10")
+
+
 def test_a_link_to_a_newer_version_or_to_something_else_is_left_alone(cli_link: Path, tmp_path: Path) -> None:
 	other_root = tmp_path / "other" / native_binary("2.1.8").relative_to(tmp_path)
 	for target in (native_binary("2.1.10"), other_root, native_binary("2.1.8").parent, Path("claude-2.1.8")):

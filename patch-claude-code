@@ -2152,7 +2152,8 @@ def update_cli_link(ext_dir: Path) -> None:
 	its `claude` from the extension."""
 	if not CLI_LINK.is_symlink():
 		return
-	target = CLI_LINK.readlink()
+	# resolve() would also follow symlinks in the directories above EXTENSIONS_ROOT.
+	target = Path(os.path.normpath(CLI_LINK.parent / CLI_LINK.readlink()))
 	if not target.match(str(EXTENSIONS_ROOT / EXTENSION_GLOB / NATIVE_BINARY)):
 		return
 	old_dir = target.parents[len(Path(NATIVE_BINARY).parts) - 1]
