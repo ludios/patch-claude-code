@@ -5,28 +5,35 @@
 //   BUILD    a directory made by build.py
 //   SESSION  the start of a session's ID, or the path of its transcript
 //   CASE     click   click "Show older messages" until there is nothing older
-//            fail    let the third request for older messages fail, and then click
+//            fail    let the third request for older messages fail, and then click; this needs a session
+//                    that makes three requests by itself
 //            reload  load the session anew, as after work done elsewhere, before and after a click
 //            grow    go on with the conversation, for 3,000 tool calls
 //
 // After each step, it prints the number of rows, how far the chat is scrolled up from its end, the
-// text of the button (or null), and how many pages of older messages have been requested. It fails if
-// a page was requested twice without a reason, or if there was an error in the page.
+// text in the place of the button (or null), and how many pages of older messages have been requested.
+// It fails if a page was requested more often than the case explains, or if there was an uncaught error
+// in the page.
 
 import {openWebview} from "./webview.mjs";
+
+// Which request for older messages fails in the case `fail`, counted from 1.
+const FAILING_REQUEST = 3;
 
 /** Wait until the chat has settled, and print its state after `step`. Returns the state. */
 async function report(page, step) {
 	await page.settle();
 	const state = await page.run(() => {
 		const chat = document.querySelector('[class*="messagesContainer_"]');
+		const place = document.querySelector('[class*="olderMessages_"]');
 		return {
 			rows:      harness.session().messages.peek().length,
 			upFromEnd: Math.round(chat.scrollHeight - chat.scrollTop - chat.clientHeight),
-			button:    document.querySelector('[class*="olderMessages_"]')?.textContent ?? null,
+			text:      place?.textContent ?? null,
+			hasButton: Boolean(place?.querySelector("button")),
 		};
 	});
-	console.log(`${step}: ${state.rows} rows, ${state.upFromEnd}px up, button ${JSON.stringify(state.button)}, ${page.olderRequests.length} requests`);
+	console.log(`${step}: ${state.rows} rows, ${state.upFromEnd}px up, ${JSON.stringify(state.text)}, ${page.olderRequests.length} requests`);
 	return state;
 }
 
@@ -67,22 +74,24 @@ function grow(page, calls) {
 // the page and its state after it was opened.
 const CASES = {
 	click: {repeats: 0, async run(page, opened) {
-		for (let state = opened, clicks = 1; state.button; clicks++) {
+		for (let state = opened, clicks = 1; state.hasButton; clicks++) {
 			await click(page);
 			const next = await report(page, `click ${clicks}`);
-			if (next.button && next.rows <= state.rows)
+			if (next.hasButton && next.rows <= state.rows)
 				throw new Error("the click didn't load anything");
 			state = next;
 		}
 	}},
 	fail: {repeats: 1, async run(page) {
+		if (page.olderRequests.length !== FAILING_REQUEST)
+			throw new Error(`the chat stopped after ${page.olderRequests.length} requests instead of at the one that fails, ${FAILING_REQUEST}`);
 		await click(page);
 		await report(page, "clicked");
 	}},
-	reload: {repeats: Infinity, async run(page, opened) {
+	reload: {repeats: Infinity, async run(page) {
 		await reload(page);
-		await report(page, "reloaded");
-		if (!opened.button)
+		const {hasButton} = await report(page, "reloaded");
+		if (!hasButton)
 			return;
 		await click(page);
 		await report(page, "clicked");
@@ -101,7 +110,7 @@ const [build, session, name] = process.argv.slice(2);
 if (!Object.hasOwn(CASES, name ?? ""))
 	throw new Error(`usage: older-messages.mjs BUILD SESSION ${Object.keys(CASES).join("|")}`);
 
-const page = await openWebview(build, session, {failOlder: name === "fail" ? 3 : undefined});
+const page = await openWebview(build, session, {failOlder: name === "fail" ? FAILING_REQUEST : undefined});
 try {
 	await page.load();
 	await CASES[name].run(page, await report(page, "opened"));

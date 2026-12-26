@@ -2,12 +2,13 @@
 // this process stands in for the extension, with the extension's own transcript reader.
 //
 // The page shows private transcripts. So it is served on 127.0.0.1 only, under a path that can't be
-// guessed, and Chrome can't look up any other host. Don't put screenshots or profiles of real
+// guessed. Chrome is driven through a pipe, as its debugging port would tell that path to any user of
+// this machine, and it can't look up any other host. Don't put screenshots or profiles of real
 // sessions into this repository, which is public.
 
 import {spawn} from "node:child_process";
 import {randomUUID} from "node:crypto";
-import {createReadStream, existsSync, globSync, mkdtempSync, openSync, readFileSync, readSync, closeSync, rmSync} from "node:fs";
+import {closeSync, createReadStream, existsSync, globSync, mkdtempSync, openSync, readSync, realpathSync, rmSync} from "node:fs";
 import {createServer} from "node:http";
 import Module, {createRequire} from "node:module";
 import {homedir, tmpdir} from "node:os";
@@ -29,6 +30,9 @@ export function findSession(wanted) {
 	const files = wanted.endsWith(".jsonl") ? [wanted] : globSync(`${projects}/*/${wanted}*.jsonl`);
 	if (files.length !== 1)
 		throw new Error(`${files.length} transcripts instead of 1 for ${wanted}: ${files.join(" ")}`);
+	// The transcript reader gets only the ID and the directory, so it would open another file.
+	if (path.dirname(path.dirname(realpathSync(files[0]))) !== realpathSync(projects))
+		throw new Error(`${files[0]} isn't in a directory of ${projects}; CLAUDE_CONFIG_DIR can name another place`);
 	// The first lines may not have the directory, but it comes long before this many bytes.
 	const start = Buffer.alloc(5_000_000);
 	const file = openSync(files[0]);
@@ -83,6 +87,63 @@ function transcriptReader(build, cwd) {
 }
 
 /**
+ * Open a tab in Chrome.
+ *
+ * @param {import("node:child_process").ChildProcess} chrome  a Chrome that was started with
+ *   --remote-debugging-pipe, so that it reads commands from its file descriptor 3 and writes to 4
+ * @returns {Promise<(method: string, params?: object) => Promise<object>>} a function that sends the
+ *   tab a command of the Chrome DevTools Protocol, and returns its result. It throws if Chrome or the
+ *   tab is gone.
+ */
+async function openTab(chrome) {
+	const [, , , input, output] = chrome.stdio;
+	const waiting = new Map();
+	let lastId = 0;
+	let failure;
+	const fail = (reason) => {
+		failure ??= new Error(reason);
+		for (const {reject} of waiting.values())
+			reject(failure);
+		waiting.clear();
+	};
+	chrome.once("error", (error) => fail(`Chrome can't be started: ${error.message}`));
+	chrome.once("exit", () => fail("Chrome has exited"));
+	input.on("error", (error) => fail(`Chrome can't be reached: ${error.message}`));
+
+	// Each message ends with a zero byte.
+	let received = "";
+	output.setEncoding("utf8");
+	output.on("data", (chunk) => {
+		const messages = (received + chunk).split("\0");
+		received = messages.pop();
+		for (const {id, method, params, result, error} of messages.map((message) => JSON.parse(message))) {
+			// This is how Chrome reports a crash of the page, whose commands then stay unanswered.
+			if (method === "Inspector.detached")
+				fail(`the page is gone: ${params.reason}`);
+			const command = waiting.get(id);
+			waiting.delete(id);
+			if (error)
+				command?.reject(new Error(JSON.stringify(error)));
+			else
+				command?.resolve(result);
+		}
+	});
+
+	const send = (method, params, sessionId) => new Promise((resolve, reject) => {
+		if (failure) {
+			reject(failure);
+			return;
+		}
+		lastId += 1;
+		waiting.set(lastId, {resolve, reject});
+		input.write(`${JSON.stringify({id: lastId, method, params, sessionId})}\0`);
+	});
+	const {targetId} = await send("Target.createTarget", {url: "about:blank"});
+	const {sessionId} = await send("Target.attachToTarget", {targetId, flatten: true});
+	return (method, params = {}) => send(method, params, sessionId);
+}
+
+/**
  * Prepare a page that opens a saved session.
  *
  * @param {string} build  a directory made by build.py
@@ -109,6 +170,8 @@ export async function openWebview(build, wanted, {focus = true, newLook = false,
 	};
 	// For each request for older messages, the ID of the message that they precede.
 	const olderRequests = [];
+	// How many requests of the page are being answered.
+	let answering = 0;
 
 	/** @returns {Promise<object>} the extension's response to `request` */
 	async function respond(request) {
@@ -151,11 +214,14 @@ export async function openWebview(build, wanted, {focus = true, newLook = false,
 			for await (const chunk of request)
 				body += chunk;
 			let answer;
+			answering += 1;
 			try {
 				answer = await respond(JSON.parse(body));
 			} catch (error) {
 				console.log(`request failed: ${error.message}`);
 				answer = {type: "error", error: String(error)};
+			} finally {
+				answering -= 1;
 			}
 			response.end(JSON.stringify(answer));
 			return;
@@ -178,10 +244,10 @@ export async function openWebview(build, wanted, {focus = true, newLook = false,
 
 	const profile = mkdtempSync(path.join(tmpdir(), "webview-harness-"));
 	const chrome = spawn("google-chrome-stable", [
-		"--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=900,1000",
+		"--headless=new", "--remote-debugging-pipe", `--user-data-dir=${profile}`,
 		"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "--no-proxy-server", "--no-first-run",
-		"--disable-background-networking", "about:blank",
-	], {stdio: "ignore"});
+		"--disable-background-networking",
+	], {stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"]});
 
 	/** Stop Chrome and the server, and delete Chrome's profile. */
 	async function close() {
@@ -201,10 +267,15 @@ export async function openWebview(build, wanted, {focus = true, newLook = false,
 	}
 
 	try {
-		const cdp = await connect(profile);
+		const cdp = await openTab(chrome);
+		await cdp("Inspector.enable");
 		await cdp("Performance.enable");
 		await cdp("Page.enable");
 		const page = {cdp, close, olderRequests};
+
+		/** Make the panel `width` pixels wide. */
+		page.resize = (width) => cdp("Emulation.setDeviceMetricsOverride", {width, height: 1000, deviceScaleFactor: 1, mobile: false});
+		await page.resize(900);
 
 		/** Call `inPage`, a function that is sent to the page as text, with `args`, and return what it returns. */
 		page.run = async (inPage, ...args) => {
@@ -222,13 +293,16 @@ export async function openWebview(build, wanted, {focus = true, newLook = false,
 			return Object.fromEntries(metrics.map(({name, value}) => [name, value]));
 		};
 
-		/** Wait until the number of elements in the page has stayed the same for `quiet` ms. */
+		/** Wait until, for `quiet` ms, no request was being answered and the page kept its number of elements. */
 		page.settle = async (quiet = 1500) => {
+			const deadline = Date.now() + 60_000;
 			let elements;
 			let since = Date.now();
 			while (Date.now() - since < quiet) {
+				if (Date.now() > deadline)
+					throw new Error(`the page still changes after 60 s, and ${olderRequests.length} requests for older messages`);
 				const now = await page.run(() => document.querySelectorAll("*").length);
-				if (now !== elements) {
+				if (now !== elements || answering > 0) {
 					elements = now;
 					since = Date.now();
 				}
@@ -248,44 +322,4 @@ export async function openWebview(build, wanted, {focus = true, newLook = false,
 		await close();
 		throw error;
 	}
-}
-
-/**
- * Open a tab in the Chrome that was just started with the profile directory `profile`.
- *
- * @returns {Promise<(method: string, params?: object) => Promise<object>>} a function that sends the
- *   tab a command of the Chrome DevTools Protocol, and returns its result
- */
-async function connect(profile) {
-	const portFile = path.join(profile, "DevToolsActivePort");
-	const deadline = Date.now() + 20_000;
-	// Chrome writes the port and then a second line.
-	while (!existsSync(portFile) || !readFileSync(portFile, "utf8").includes("\n")) {
-		if (Date.now() > deadline)
-			throw new Error("Chrome didn't start within 20 s");
-		await sleep(50);
-	}
-	const port = readFileSync(portFile, "utf8").split("\n")[0];
-	const tab = await (await fetch(`http://127.0.0.1:${port}/json/new`, {method: "PUT"})).json();
-	const socket = new WebSocket(tab.webSocketDebuggerUrl);
-	await new Promise((resolve, reject) => {
-		socket.onopen = resolve;
-		socket.onerror = reject;
-	});
-	const waiting = new Map();
-	let lastId = 0;
-	socket.onmessage = ({data}) => {
-		const {id, result, error} = JSON.parse(data);
-		const {resolve, reject} = waiting.get(id) ?? {};
-		waiting.delete(id);
-		if (error)
-			reject?.(new Error(JSON.stringify(error)));
-		else
-			resolve?.(result);
-	};
-	return (method, params = {}) => new Promise((resolve, reject) => {
-		lastId += 1;
-		waiting.set(lastId, {resolve, reject});
-		socket.send(JSON.stringify({id: lastId, method, params}));
-	});
 }

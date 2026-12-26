@@ -50,7 +50,8 @@ window.harness = (() => {
 	}
 
 	/**
-	 * Stream one content block, one delta per drawn frame.
+	 * Stream one content block, one delta per drawn frame. The message isn't finished as a CLI would
+	 * finish it.
 	 *
 	 * @param {object} block  the block as it starts, such as {type: "text", text: ""}
 	 * @param {string} deltaType  the type of its deltas, such as "text_delta"
@@ -60,11 +61,11 @@ window.harness = (() => {
 	 */
 	async function stream(block, deltaType, key, text, count) {
 		const send = (event) => feed({type: "stream_event", event});
-		const size = Math.ceil(text.length / count);
 		send({type: "message_start", message: apiMessage(newId(), [])});
 		send({type: "content_block_start", index: 0, content_block: block});
-		for (let start = 0; start < text.length; start += size) {
-			send({type: "content_block_delta", index: 0, delta: {type: deltaType, [key]: text.slice(start, start + size)}});
+		const cut = (index) => Math.round(index * text.length / count);
+		for (let i = 0; i < count; i++) {
+			send({type: "content_block_delta", index: 0, delta: {type: deltaType, [key]: text.slice(cut(i), cut(i + 1))}});
 			await nextFrame();
 		}
 		send({type: "content_block_stop", index: 0});

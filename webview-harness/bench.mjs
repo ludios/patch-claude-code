@@ -4,11 +4,13 @@
 //
 //   BUILD       a directory made by build.py
 //   SESSION     the start of a session's ID, or the path of its transcript
-//   SCENARIO    any of the SCENARIOS below; opening the session is always measured
+//   SCENARIO    any of the SCENARIOS below, which run one after another in the same chat; opening the
+//               session is always measured
 //   --no-focus  turn Focus view off
 //   --new-look  use the extension's new look
 //   --profile DIR      also run each scenario under the profiler: print the functions that take the most
-//                      time, and write a .cpuprofile file to DIR for Chrome's DevTools
+//                      time, and write a .cpuprofile file to DIR for Chrome's DevTools. The profiler
+//                      makes the time to open the session longer.
 //   --screenshot FILE  write a PNG image of the page at the end
 //
 // Compare builds one after another, on an idle machine: with four at once, some results were three
@@ -63,7 +65,7 @@ const SCENARIOS = {
 	think: {unit: "delta", count: 400, run: (page) => stream(page, {type: "thinking", thinking: "", signature: ""}, "thinking_delta", "thinking", REPLY)},
 
 	// The input of a call that writes a file of 40 kB.
-	write: {unit: "delta", count: 400, run: (page) => stream(page, {type: "tool_use", id: `write-${Math.random()}`, name: "Write", input: {}}, "input_json_delta", "partial_json", JSON.stringify({file_path: "/tmp/example.md", content: REPLY.repeat(4).slice(0, 40_000)}))},
+	write: {unit: "delta", count: 400, run: (page) => stream(page, {type: "tool_use", id: `write-${Math.random()}`, name: "Write", input: {}}, "input_json_delta", "partial_json", JSON.stringify({file_path: "/tmp/example.md", content: REPLY.repeat(5).slice(0, 40_000)}))},
 
 	// Whole tool calls, each followed by its result.
 	tools: {unit: "call", count: 50, run: (page) => page.run(async (count) => {
@@ -84,20 +86,23 @@ const SCENARIOS = {
 		}
 	}},
 
-	// Scrolling up from the end.
+	// Scrolling up, and in a short chat, down again and so on.
 	scroll: {unit: "frame", count: 100, run: (page) => page.run(async (count) => {
 		const chat = document.querySelector('[class*="messagesContainer_"]');
+		let step = -150;
 		for (let i = 0; i < count; i++) {
-			chat.scrollTop -= 150;
+			const before = chat.scrollTop;
+			chat.scrollTop += step;
+			if (chat.scrollTop === before)
+				step = -step;
 			await harness.nextFrame();
 		}
-		chat.scrollTop = chat.scrollHeight;
 	}, 100)},
 
 	// Changes of the panel's width.
 	resize: {unit: "change", count: 4, run: async (page) => {
 		for (const width of [700, 900, 700, 900]) {
-			await page.cdp("Emulation.setDeviceMetricsOverride", {width, height: 1000, deviceScaleFactor: 1, mobile: false});
+			await page.resize(width);
 			await sleep(600);
 		}
 	}},
@@ -107,14 +112,14 @@ const SCENARIOS = {
 };
 
 /**
- * @param {object} before  what page.metrics() returned before the work
+ * @param {object} before  what page.metrics() returned before the work, or {} to count from the start of the page
  * @param {object} after  what it returned after the work
  * @param {number} count  how many times the work was done
  * @returns {string} the main-thread time that each time took, in total and by kind
  */
 function times(before, after, count) {
 	const kinds = {total: "TaskDuration", script: "ScriptDuration", layout: "LayoutDuration", style: "RecalcStyleDuration"};
-	return Object.entries(kinds).map(([kind, name]) => `${kind} ${((after[name] - before[name]) * 1000 / count).toFixed(2)}`).join(", ") + " ms";
+	return Object.entries(kinds).map(([kind, name]) => `${kind} ${((after[name] - (before[name] ?? 0)) * 1000 / count).toFixed(2)}`).join(", ") + " ms";
 }
 
 /**
@@ -161,7 +166,6 @@ if (!session || unknown.length > 0)
 
 const page = await openWebview(build, session, {focus: options.focus, newLook: options["new-look"]});
 try {
-	const blank = await page.metrics();
 	if (options.profile)
 		await profiled(page, page.load, 1, path.join(options.profile, "open.cpuprofile"));
 	else
@@ -169,12 +173,14 @@ try {
 	const loaded = await page.metrics();
 	const {rows, elements} = await page.run(() => ({rows: harness.session().messages.peek().length, elements: document.querySelectorAll("*").length}));
 	console.log(`${rows} rows, ${elements} elements, ${(loaded.JSHeapUsedSize / 1e6).toFixed(0)} MB of JS heap, ${page.olderRequests.length} requests for older messages`);
-	console.log(`open: ${times(blank, loaded, 1)}`);
+	console.log(`open: ${times({}, loaded, 1)}`);
 
-	await page.run(() => {
-		harness.session().busy.value = true;
-		harness.feed({type: "user", message: {role: "user", content: "And now?"}});
-	});
+	if (names.length > 0) {
+		await page.run(() => {
+			harness.session().busy.value = true;
+			harness.feed({type: "user", message: {role: "user", content: "And now?"}});
+		});
+	}
 	for (const name of names) {
 		const {unit, count, run} = SCENARIOS[name];
 		await sleep(500);
