@@ -16,8 +16,8 @@ What changes for the user:
   the monospace text in tool call headers get the x-height of the text around them.
 - Text in the chat font is set in Inter Display, if the machine that draws the VS Code window has
   it.
-- Replies, inline code and tables are restyled for easier reading. Answers to /btw questions get
-  the text color of replies.
+- Replies, inline code and tables are restyled for easier reading. Answers to /btw questions
+  look like replies.
 - The user's prompts stand out, are shown in full, and scroll away with their turns.
 - A long chat keeps four times as many rows as upstream's. A reopened one loads messages from before
   a compaction by itself until it has about 2,400 rows, and a click on "Show older messages" loads
@@ -353,14 +353,10 @@ def tool_headers() -> Feature:
 # attribute data-assistant-message.
 #
 # REPLY_TEXT selects the text in replies, including their narration summaries, which are thinking
-# blocks that the webview shows as text. HASH in it stands for the hash of the markdown component's
-# classes (see add_rules).
+# blocks that the webview shows as text, and the text of answers in the "Side question" panel, which
+# /btw opens. HASH in it stands for the hash of the markdown component's classes (see add_rules).
 REPLY      = "[data-testid=assistant-message]"
-REPLY_TEXT = f":is({REPLY}, {REPLY} > [class*=narrationSummary_]) > .root_HASH"
-
-# The text color of replies in the chat and of answers in the "Side question" panel, in dark themes
-# other than the high-contrast ones. It is a little dimmer than the #ccc of VS Code's Dark Modern.
-DARK_REPLY_COLOR = "#bbb"
+REPLY_TEXT = f":is({REPLY}, {REPLY} > [class*=narrationSummary_], [class*=answer_]) > .root_HASH"
 
 # This pseudo-class matches the last child while ignoring the "Copy Link" menu, which the webview
 # appends to the markdown root while the menu is open.
@@ -372,8 +368,8 @@ TABLE_LINE = "color-mix(in srgb,var(--app-input-border),var(--app-primary-foregr
 
 
 def replies() -> Feature:
-	"""Restyle replies, inline code and tables for easier reading, and give answers to /btw questions
-	the text color of replies."""
+	"""Restyle replies, inline code and tables for easier reading, and make answers to /btw questions
+	look like replies."""
 	return {
 		"webview/index.css": [
 			# Restyle the text of replies, and match inline code to the text around it in all of the
@@ -381,9 +377,11 @@ def replies() -> Feature:
 			#
 			# The text of replies:
 			#
-			# - REPLY_TEXT selects only markdown roots directly inside a reply or its narration
-			#   summary. Thoughts, tool output and dialogs have their markdown deeper inside other
-			#   elements.
+			# - REPLY_TEXT selects only markdown roots directly inside a reply, its narration summary
+			#   or a /btw answer. Thoughts, tool output and dialogs have their markdown deeper inside
+			#   other elements.
+			# - The line height is that of the chat. The "Side question" panel is outside the element
+			#   that sets it for the chat.
 			# - Adjacent paragraphs directly in a root are 1em apart instead of .2em, as far as a
 			#   list is from the paragraphs around it. The gap has to come from the upper
 			#   paragraph's bottom margin, because a summary's last paragraph is inline, and
@@ -392,8 +390,8 @@ def replies() -> Feature:
 			#   reply as from a summary.
 			# - Headings have a weight of 600, as in VS Code's markdown preview. Bold text in a
 			#   heading inherits that instead of going to 900.
-			# - In dark themes other than the high-contrast ones, the text has DARK_REPLY_COLOR. A
-			#   failed reply keeps the theme's error color.
+			# - In dark themes other than the high-contrast ones, the text is a little dimmer than
+			#   the #ccc of VS Code's Dark Modern. A failed reply keeps the theme's error color.
 			#
 			# Inline code:
 			#
@@ -409,11 +407,12 @@ def replies() -> Feature:
 			add_rules(
 				after=".root_HASH code{...color:var(--app-inline-code-foreground)...}",
 				css="""
+					$REPLY_TEXT { line-height: 1.5 }
 					$REPLY_TEXT > p:has(+ p) { margin-bottom: 1em }
 					$REPLY_TEXT > $LAST_CHILD { margin-bottom: 0 }
 					$REPLY_TEXT :is(h1, h2, h3, h4, h5, h6) { font-weight: 600 }
 					$REPLY_TEXT :is(h1, h2, h3, h4, h5, h6) strong { font-weight: inherit }
-					.vscode-dark $REPLY_TEXT:not([class*=failedReply_] *) { color: $DARK_REPLY_COLOR }
+					.vscode-dark $REPLY_TEXT:not([class*=failedReply_] *) { color: #bbb }
 					.root_HASH code:not([class], pre *, :is([class*=slashCommandResultMessage_], [class*=previewBody_]) *) {
 						color: inherit;
 						background: none;
@@ -455,14 +454,6 @@ def replies() -> Feature:
 					$REPLY_TEXT table:not(:first-child) { margin-top: 1em }
 					$REPLY_TEXT table:not($LAST_CHILD) { margin-bottom: 1em }
 				""",
-			),
-
-			# Give answers in the "Side question" panel, which /btw opens, the text color of
-			# replies. REPLY_TEXT doesn't select them, because they aren't inside an assistant
-			# message.
-			add_rules(
-				after=".answer_HASH{...}",
-				css=".vscode-dark .answer_HASH { color: $DARK_REPLY_COLOR }",
 			),
 		],
 	}
