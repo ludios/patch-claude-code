@@ -185,7 +185,14 @@ def test_warns_about_unshared_settings(home: Path) -> None:
 	assert str(settings) in warning
 
 
-@pytest.mark.parametrize("choices", ["{", '{"projects": {"/other": "../x"}}', '{"mythos": [1.5]}'])
+@pytest.mark.parametrize("choices", [
+	"{",
+	'{"projects": {"/other": "../x"}}',
+	'{"projects": {"/other": 1}}',
+	'{"projects": {"/w/": "max"}}',
+	'{"projects": {"~/w": "max"}}',
+	'{"mythos": "default"}',
+])
 def test_bad_choices_stop_the_extension(home: Path, choices: str) -> None:
 	(home / ".claude" / "accounts.json").write_text(choices)
 	window = open_window(home, "/w")
@@ -206,6 +213,12 @@ def test_choosing(home: Path) -> None:
 	assert back["picks"][0][1] == ["max", "not signed in · this window"]
 	assert back["commands"] == []
 	assert open_window(home, "/w")["configDir"] is None
+
+
+def test_lists_accounts_that_are_only_in_the_choices(home: Path) -> None:
+	write_choices(home, {"mythos": ["cvp"], "projects": {"/other": "max"}})
+	[pick] = open_window(home, "/w", ("default",))["picks"]
+	assert [label for label, _ in pick] == ["default", "cvp", "max", "$(add) Add an account…"]
 
 
 def test_bad_name_is_refused(home: Path) -> None:

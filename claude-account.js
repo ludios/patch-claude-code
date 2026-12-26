@@ -40,7 +40,7 @@
 	const DEFAULT_DIR = path.join(os.homedir(), ".claude");
 	const OTHERS_DIR = path.join(os.homedir(), ".claude-accounts");
 	const CHOICES_FILE = path.join(DEFAULT_DIR, "accounts.json");
-	const NAME = /^\w[\w-]*$/;
+	const NAME = /^[\w-]+$/;
 	const COMMAND = "pcc.chooseAccount";
 
 	// What an account doesn't share, besides the entries that start with a
@@ -85,19 +85,25 @@
 
 	/**
 	 * @returns {{mythos?: string[], projects: Record<string, string>}} what
-	 *   CHOICES_FILE says, or no choices if it doesn't exist
+	 *   CHOICES_FILE says, or empty `projects` if it doesn't exist
 	 */
 	function readChoices() {
 		if (!fs.existsSync(CHOICES_FILE))
 			return {projects: {}};
 		try {
-			const choices = JSON.parse(fs.readFileSync(CHOICES_FILE, "utf8"));
-			const projects = choices.projects ?? {};
-			for (const name of [...choices.mythos ?? [], ...Object.values(projects)]) {
-				if (!NAME.test(name))
+			const {mythos, projects = {}} = JSON.parse(fs.readFileSync(CHOICES_FILE, "utf8"));
+			if (mythos !== undefined && !Array.isArray(mythos))
+				throw new Error('"mythos" isn\'t a list');
+			for (const name of [...mythos ?? [], ...Object.values(projects)]) {
+				if (typeof name !== "string" || !NAME.test(name))
 					throw new Error(`not a name for an account: ${JSON.stringify(name)}`);
 			}
-			return {...choices, projects};
+			for (const dir of Object.keys(projects)) {
+				// accountOf would never find it
+				if (path.resolve(dir) !== dir)
+					throw new Error(`not an absolute path, or it ends with a slash: ${JSON.stringify(dir)}`);
+			}
+			return {mythos, projects};
 		} catch (error) {
 			throw new Error(`${CHOICES_FILE}: ${error.message}`, {cause: error});
 		}
@@ -158,11 +164,13 @@
 	 * @param {string} current  the account that the window uses
 	 */
 	async function choose(folder, current) {
-		const {mythos} = readChoices();
-		const others = fs.existsSync(OTHERS_DIR) ? fs.readdirSync(OTHERS_DIR).filter((name) => NAME.test(name)) : [];
-		const items = [DEFAULT, ...others].map((name) => {
+		const {mythos = [], projects} = readChoices();
+		const dirs = fs.existsSync(OTHERS_DIR) ? fs.readdirSync(OTHERS_DIR).filter((name) => NAME.test(name)).toSorted() : [];
+		// An account doesn't have a directory yet if no window on this machine
+		// has used it.
+		const items = [...new Set([DEFAULT, ...dirs, ...mythos, ...Object.values(projects)])].map((name) => {
 			const email = readState(name).oauthAccount?.emailAddress;
-			const facts = [email ?? "not signed in", mythos?.includes(name) && "Mythos", name === current && "this window"];
+			const facts = [email ?? "not signed in", mythos.includes(name) && "Mythos", name === current && "this window"];
 			return {label: name, name, description: facts.filter(Boolean).join(" · ")};
 		});
 		const picked = await vscode.window.showQuickPick([...items, {label: "$(add) Add an account…"}], {title: `Claude account for ${folder}`});
