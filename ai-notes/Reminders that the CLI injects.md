@@ -12,7 +12,7 @@ Written on 2026-12-26 with 2.1.357. Each injection is a transcript line with `ty
   - The CLI replaces `{seconds}`, `{minutes}` and `{count}` in the text (read from the machine code, not tested).
 - The user's `~/.claude/settings.json`, which all accounts share, has `"CLAUDE_CODE_AMBER_TRESTLE": "[]"` in its `env`. That removes the note from chats and terminals (tested on 2.1.358), so nothing is patched for this.
 - The note comes with a tool result, so it can't interrupt a call. But the command can still be running then, if Bash has just moved it to the background; that result says so itself. By default, Bash does that after at most 10 minutes, so a limit of 15 minutes would hardly ever apply to a command.
-- If the note comes back, check whether the variable's name is still in the binary (`rg -a -c CLAUDE_CODE_AMBER_TRESTLE BINARY`).
+- If the note comes back, check whether that line is still in the settings that the session loads, then whether the variable's name is still in the binary (`rg -a -c CLAUDE_CODE_AMBER_TRESTLE BINARY`).
 
 ## The others, in the 150 newest transcripts (VS Code, 2.1.354 to 2.1.357)
 
