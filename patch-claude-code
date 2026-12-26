@@ -16,8 +16,8 @@ What changes for the user:
   the monospace text in tool call headers get the x-height of the text around them.
 - Text in the chat font is set in Inter Display, if the machine that draws the VS Code window has
   it.
-- Replies, inline code and tables are restyled for easier reading. Answers to /btw questions
-  and bookmarked replies look like the replies in the chat.
+- Replies, inline code and tables are restyled for easier reading. Answers to /btw questions and
+  bookmarked replies look like the replies in the chat.
 - The user's prompts stand out, are shown in full, and scroll away with their turns.
 - A long chat keeps four times as many rows as upstream's. A reopened one loads messages from before
   a compaction by itself until it has about 2,400 rows, and a click on "Show older messages" loads
@@ -375,8 +375,8 @@ TABLE_LINE = "color-mix(in srgb,var(--app-input-border),var(--app-primary-foregr
 
 
 def replies() -> Feature:
-	"""Restyle replies, inline code and tables for easier reading, and make answers to /btw questions
-	and bookmarked replies look like the replies in the chat."""
+	"""Restyle replies, inline code and tables for easier reading, and make answers to /btw
+	questions and bookmarked replies look like the replies in the chat."""
 	return {
 		"webview/index.css": [
 			# Restyle the text of replies, and match inline code to the text around it in all of the
@@ -387,8 +387,6 @@ def replies() -> Feature:
 			# - REPLY_TEXT selects only markdown roots directly inside a reply, its narration
 			#   summary, a /btw answer or a bookmarked reply. Thoughts, tool output and dialogs have
 			#   their markdown deeper inside other elements.
-			# - The line height is that of the chat. The side panels are outside the element that
-			#   sets it for the chat.
 			# - Adjacent paragraphs directly in a root are 1em apart instead of .2em, as far as a
 			#   list is from the paragraphs around it. The gap has to come from the upper
 			#   paragraph's bottom margin, because a summary's last paragraph is inline, and
@@ -414,7 +412,6 @@ def replies() -> Feature:
 			add_rules(
 				after=".root_HASH code{...color:var(--app-inline-code-foreground)...}",
 				css="""
-					$REPLY_TEXT { line-height: 1.5 }
 					$REPLY_TEXT > p:has(+ p) { margin-bottom: 1em }
 					$REPLY_TEXT > $LAST_CHILD { margin-bottom: 0 }
 					$REPLY_TEXT :is(h1, h2, h3, h4, h5, h6) { font-weight: 600 }
@@ -462,6 +459,14 @@ def replies() -> Feature:
 					$REPLY_TEXT table:not($LAST_CHILD) { margin-bottom: 1em }
 				""",
 			),
+
+			# Give /btw answers and bookmarked replies the line height of the chat. Their panels are
+			# outside the element that sets it for the chat.
+			#
+			# REPLY_TEXT selects them by the same two classes. If an update renames one, only these
+			# patterns stop matching, but REPLY_TEXT needs the new name too.
+			add_rules(after=".answer_HASH{...}",      css=".answer_HASH { line-height: 1.5 }"),
+			add_rules(after=".reprintText_HASH{...}", css=".reprintText_HASH { line-height: 1.5 }"),
 		],
 	}
 
