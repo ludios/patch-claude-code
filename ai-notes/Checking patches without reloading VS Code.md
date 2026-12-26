@@ -39,7 +39,7 @@
   ```
 
   - For another check, write a script around `openWebview` like `older-messages.mjs`. `page.run(FUNCTION, ...ARGS)` runs a function in the page, where `harness` (from `page.js`) has the session and feeds it frames.
-  - To open the side panels, append `;window.testHooks={kw,kf,m2,j0};` (names in 2.1.357) to the build's `index.js`. With `s=harness.session()`, set `kw(s).value={...kw(s).value,visible:true,pending:null,thread:[{id:"1",item:{kind:"answer",question,response}}]}` for `/btw`. For Bookmarks, set `bookmarksSupported:true` in `s.config.value`, `m2(j0(s)).list.value={bookmarks:[{uuid,addedAt}],loaded:true}` with the `uuid` of a reply in the chat, and `kf(s).value={visible:true,selected:uuid}`, with the `/btw` panel closed.
+  - To open the side panels, append `;window.testHooks={kw,kf,m2,j0};` (names in 2.1.357) to the build's `webview/index.js`. After `page.load()`, start the function that you give to `page.run` with `const {kw,kf,m2,j0}=window.testHooks, s=harness.session()`. Then set `kw(s).value={...kw(s).value,visible:true,pending:null,thread:[{id:"1",item:{kind:"answer",question:"Q",response:"MARKDOWN"}}]}` for `/btw`. For Bookmarks, set `m2(j0(s)).list.value={bookmarks:[{uuid,addedAt:Date.now()}],loaded:true}` with the `uuid` of a reply in the chat, and `kf(s).value={visible:true,selected:uuid}`, with the `/btw` panel closed.
   - If an update of the extension breaks the harness, first look at `HOOKS` in `build.py`, then at the answers and the stand-ins in `webview.mjs`.
   - The repo is public, so keep screenshots, profiles and transcripts of real sessions out of it.
   - To read a doctored transcript, put it at `projects/<the cwd's directory name>/ID.jsonl` under a directory that `CLAUDE_CONFIG_DIR` names.
