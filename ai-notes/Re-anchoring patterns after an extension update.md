@@ -30,7 +30,7 @@
    import runpy
    patcher = runpy.run_path("patch-claude-code")
    dirs = [d for d in patcher["extension_dirs"]() if (d / "package.json").is_file()][-2:]
-   for rel, features in patcher["patterns"](True).items():
+   for rel, features in patcher["patterns"]().items():
        texts = [(d / (rel + ".orig-font")).read_text(encoding="utf-8") for d in dirs]
        for feature, entries in features.items():
            for pattern in (p for entry in entries for p in (entry if isinstance(entry, list) else [entry])):
