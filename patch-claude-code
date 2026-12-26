@@ -1417,11 +1417,12 @@ def slow_commands() -> Feature:
 	that took 15 seconds or more, up to once a minute."""
 	return {
 		"extension.js": [
-			# Give the CLI an empty list of rules for this note, in place of its own rule, unless the
-			# user has set the variable. The CLIs inherit the environment of the extension's process.
+			# Give the CLI an empty list of rules for this note, in place of its own rule, unless
+			# the user has set the variable. The CLIs inherit the environment of the extension's
+			# process.
 			#
-			# The variable isn't documented. If an update drops it, this pattern still matches, but the
-			# note comes back.
+			# The variable isn't documented. If an update drops it, this pattern still matches, but
+			# the note comes back.
 			Pattern(r"\A", 'process.env.CLAUDE_CODE_AMBER_TRESTLE??="[]";'),
 		],
 	}
