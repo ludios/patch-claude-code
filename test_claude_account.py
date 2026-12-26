@@ -8,6 +8,7 @@ import importlib.util
 import json
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -140,6 +141,38 @@ def test_account_directory(home: Path) -> None:
 	assert open_window(home, "/w")["warnings"] == []
 	assert (directory / "agents").resolve() == home / ".claude" / "agents"
 	assert (directory / ".claude.json").read_text() == '{"signed": "in"}'
+
+
+def test_shares_what_another_account_made_first(home: Path) -> None:
+	"""Only the dot entries and the organization's policies stay with the account."""
+	write_choices(home, {"projects": {"/w": "max"}})
+	open_window(home, "/w")
+	directory = home / ".claude-accounts" / "max"
+	(directory / "plans").mkdir()
+	(directory / "plans" / "a.md").write_text("a plan")
+	(directory / "remote-settings.json").write_text("{}")
+	assert open_window(home, "/w")["warnings"] == []
+	assert (home / ".claude" / "plans" / "a.md").read_text() == "a plan"
+	assert (directory / "plans").readlink() == home / ".claude" / "plans"
+	assert not (home / ".claude" / "remote-settings.json").exists()
+
+
+def test_windows_that_start_together(home: Path) -> None:
+	"""Several windows can set up the same account at the same time."""
+	for number in range(200):
+		(home / ".claude" / f"entry{number}").mkdir()
+	write_choices(home, {"projects": {"/w": "max"}})
+	with ThreadPoolExecutor(8) as pool:
+		windows = list(pool.map(lambda _: open_window(home, "/w"), range(8)))
+	assert [window["errors"] for window in windows] == [[]] * 8
+
+
+def test_machine_without_the_default_account(home: Path) -> None:
+	"""A synced ~/.claude doesn't bring ~/.claude.json along."""
+	(home / ".claude.json").unlink()
+	write_choices(home, {"projects": {"/w": "max"}})
+	window = open_window(home, "/w", ("default",))
+	assert window["picks"][0][:2] == [["default", "not signed in"], ["max", "not signed in · this window"]]
 
 
 def test_warns_about_unshared_settings(home: Path) -> None:

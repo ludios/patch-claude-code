@@ -5,15 +5,17 @@
 // Claude Code keeps everything of its user in one directory, which
 // CLAUDE_CONFIG_DIR names. An account here is such a directory:
 // - "default" is ~/.claude, with whatever login it has. A window without a
-//   folder, or whose folder has no choice, uses it.
+//   folder, or whose folder has no choice, uses it. If a window has several
+//   folders, the first one counts.
 // - Any other account NAME is ~/.claude-accounts/NAME. It has a login
-//   (.credentials.json) and a .claude.json of its own, and links to
-//   everything else in ~/.claude, so the accounts share their settings,
-//   hooks, skills and sessions. A session can go on under another account.
+//   (.credentials.json) and a .claude.json of its own. Nearly everything
+//   else is a link into ~/.claude (see OWN), so the accounts share their
+//   settings, hooks, skills and sessions. A session can go on under another
+//   account.
 //
 // Sharing .claude.json as well would be simpler, but Claude Code keeps the
-// signed-in account's profile there, and the extension restarts a window's
-// sessions whenever the profile of another account appears in it.
+// signed-in account's profile there. When another account's appears in it,
+// the extension restarts the window's sessions as soon as they are idle.
 //
 // ~/.claude/accounts.json has the choices, and can be edited by hand:
 //
@@ -42,9 +44,9 @@
 	const COMMAND = "pcc.chooseAccount";
 
 	// What an account doesn't share, besides the entries that start with a
-	// dot: the backups of its .claude.json, and which claude.ai connectors
-	// it has yet to sign in to.
-	const OWN = new Set(["backups", "mcp-needs-auth-cache.json"]);
+	// dot: the backups of its .claude.json, which claude.ai connectors it
+	// has yet to sign in to, and the policies of its organization.
+	const OWN = new Set(["backups", "mcp-needs-auth-cache.json", "policy-limits.json", "remote-settings.json", "remote-settings-consent.json"]);
 
 	/**
 	 * @param {string} name  an account
@@ -53,6 +55,32 @@
 	 */
 	function stateFile(name) {
 		return name === DEFAULT ? path.join(os.homedir(), ".claude.json") : path.join(OTHERS_DIR, name, ".claude.json");
+	}
+
+	/**
+	 * @param {string} name  an account
+	 * @returns {object} the content of its stateFile, or {} if Claude Code
+	 *   hasn't run under the account on this machine
+	 */
+	function readState(name) {
+		const file = stateFile(name);
+		return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+	}
+
+	/**
+	 * Make a change that another window, which starts at the same time, may
+	 * have made already.
+	 *
+	 * @param {string} done  the code of the error that `change` then throws
+	 * @param {() => void} change
+	 */
+	function unlessDone(done, change) {
+		try {
+			change();
+		} catch (error) {
+			if (error.code !== done)
+				throw error;
+		}
 	}
 
 	/**
@@ -91,9 +119,10 @@
 	}
 
 	/**
-	 * Make the directory of `name`, an account other than DEFAULT, or add
-	 * the links that it lacks to what is in DEFAULT_DIR by now. A new
-	 * account knows the projects that the default one trusts.
+	 * Make the directory of `name`, an account other than DEFAULT, or bring
+	 * its links up to date: add those that it lacks, and move what was first
+	 * made under this account to DEFAULT_DIR. A new account knows the projects
+	 * that the default one trusts.
 	 *
 	 * @param {string} name
 	 * @returns {string} the directory
@@ -101,21 +130,22 @@
 	function prepareDir(name) {
 		const dir = path.join(OTHERS_DIR, name);
 		fs.mkdirSync(dir, {recursive: true, mode: 0o700});
-		for (const entry of fs.readdirSync(DEFAULT_DIR)) {
+		const stats = (file) => fs.lstatSync(file, {throwIfNoEntry: false});
+		for (const entry of new Set([...fs.readdirSync(DEFAULT_DIR), ...fs.readdirSync(dir)])) {
 			if (entry.startsWith(".") || OWN.has(entry))
 				continue;
+			const shared = path.join(DEFAULT_DIR, entry);
 			const link = path.join(dir, entry);
-			const stats = fs.lstatSync(link, {throwIfNoEntry: false});
-			if (!stats)
-				fs.symlinkSync(path.join(DEFAULT_DIR, entry), link);
-			else if (!stats.isSymbolicLink())
+			if (!stats(shared) && !stats(link)?.isSymbolicLink())
+				unlessDone("ENOENT", () => fs.renameSync(link, shared));
+			unlessDone("EEXIST", () => fs.symlinkSync(shared, link));
+			if (!stats(link).isSymbolicLink())
 				// Such as a settings.json without the user's hooks
 				vscode.window.showWarningMessage(`The Claude account "${name}" doesn't share ~/.claude/${entry}, because ${link} isn't a link to it.`);
 		}
-		if (!fs.existsSync(stateFile(name))) {
-			const {hasCompletedOnboarding, mcpServers, projects} = JSON.parse(fs.readFileSync(stateFile(DEFAULT), "utf8"));
-			fs.writeFileSync(stateFile(name), JSON.stringify({hasCompletedOnboarding, mcpServers, projects}), {mode: 0o600});
-		}
+		const {hasCompletedOnboarding, mcpServers, projects} = readState(DEFAULT);
+		const state = JSON.stringify({hasCompletedOnboarding, mcpServers, projects});
+		unlessDone("EEXIST", () => fs.writeFileSync(stateFile(name), state, {mode: 0o600, flag: "wx"}));
 		return dir;
 	}
 
@@ -131,7 +161,7 @@
 		const {mythos} = readChoices();
 		const others = fs.existsSync(OTHERS_DIR) ? fs.readdirSync(OTHERS_DIR).filter((name) => NAME.test(name)) : [];
 		const items = [DEFAULT, ...others].map((name) => {
-			const email = JSON.parse(fs.readFileSync(stateFile(name), "utf8")).oauthAccount?.emailAddress;
+			const email = readState(name).oauthAccount?.emailAddress;
 			const facts = [email ?? "not signed in", mythos?.includes(name) && "Mythos", name === current && "this window"];
 			return {label: name, name, description: facts.filter(Boolean).join(" · ")};
 		});
@@ -176,7 +206,7 @@
 	} catch (error) {
 		// VS Code only logs why an extension failed to start. Going on would
 		// use an account that the user may not have meant.
-		vscode.window.showErrorMessage(`Claude Code didn't start, because its account isn't known. ${error.message}`);
+		vscode.window.showErrorMessage(`Claude Code didn't start, because its account couldn't be set up. ${error.message}`);
 		throw error;
 	}
 })
