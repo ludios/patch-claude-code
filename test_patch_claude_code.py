@@ -489,7 +489,17 @@ def test_the_link_is_left_alone_if_the_newer_binary_does_not_run(
 	native_binary("2.1.10").write_text(script)
 	update_cli_link("2.1.10")
 	assert cli_link.readlink() == native_binary("2.1.9")
-	assert "still points at 2.1.9-linux-x64, because the newer binary doesn't run" in capsys.readouterr().out
+	assert "still points at 2.1.9-linux-x64, not at 2.1.10-linux-x64: " in capsys.readouterr().out
+
+
+def test_a_link_that_cannot_be_replaced_does_not_end_the_run(
+	cli_link: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+	cli_link.symlink_to(native_binary("2.1.9"))
+	cli_link.with_name("claude" + patcher.TEMP_SUFFIX).mkdir()
+	update_cli_link("2.1.10")
+	assert cli_link.readlink() == native_binary("2.1.9")
+	assert "still points at 2.1.9-linux-x64, not at 2.1.10-linux-x64: " in capsys.readouterr().out
 
 
 def element(children: object = None, **props: object) -> dict[str, object]:

@@ -47,8 +47,8 @@ What changes for the user:
 - A chat with many thoughts reopens with less data to load.
 - Signing in to Claude Code doesn't open a browser, except through some gateways.
 - On NixOS, the extension's native binary can run.
-- If ~/bin/claude is a symlink to the native binary of an older version, it becomes a symlink to that
-  of the newest one.
+- If ~/bin/claude is a symlink to the native binary of an older version, it becomes a symlink to
+  that of the newest one, provided that this one runs.
 
 Each feature has a function that returns its patterns for all the files that it changes, such as
 fold_rows(). The constants and functions that only one feature uses come right before its function.
@@ -2159,16 +2159,18 @@ def update_cli_link(ext_dir: Path) -> None:
 	if version_key(old_dir) >= version_key(ext_dir):
 		return
 	binary = ext_dir / NATIVE_BINARY
+	temp   = CLI_LINK.with_name(CLI_LINK.name + TEMP_SUFFIX)
 	try:
-		subprocess.run([binary, "--version"], check=True, capture_output=True)
-	except (OSError, subprocess.CalledProcessError) as error:
-		print(f"{CLI_LINK} still points at {version_name(old_dir)}, because the newer binary doesn't run: {error}")
-		return
-	temp = CLI_LINK.with_name(CLI_LINK.name + TEMP_SUFFIX)
-	temp.unlink(missing_ok=True)
-	temp.symlink_to(binary)
-	temp.replace(CLI_LINK)
-	print(f"{CLI_LINK} now points at {version_name(ext_dir)} instead of {version_name(old_dir)}")
+		# If the binary says on stderr why it doesn't run, the user sees that.
+		subprocess.run([binary, "--version"], check=True, stdin=subprocess.DEVNULL,
+		               stdout=subprocess.DEVNULL, timeout=30)
+		temp.unlink(missing_ok=True)
+		temp.symlink_to(binary)
+		temp.replace(CLI_LINK)
+	except (OSError, subprocess.SubprocessError) as error:
+		print(f"{CLI_LINK} still points at {version_name(old_dir)}, not at {version_name(ext_dir)}: {error}")
+	else:
+		print(f"{CLI_LINK} now points at {version_name(ext_dir)} instead of {version_name(old_dir)}")
 
 
 def patch_all() -> None:
