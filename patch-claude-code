@@ -2,13 +2,14 @@
 """Patch the installed Claude Code VS Code extension.
 
 Run this after every update of the extension, then reload the VS Code window. It needs node on the
-PATH, on NixOS also patchelf, and copy-as-markdown.js and commit-links.js in its own directory.
+PATH, on NixOS also patchelf, and claude-account.js, copy-as-markdown.js and commit-links.js in its
+own directory.
 
 Usage: patch-claude-code [--undo] [--no-mythos]
 
   --undo       Restore the original files, and delete the files that this script created. The native
                binary keeps its interpreter, because it can't run on NixOS without it.
-  --no-mythos  Leave Mythos out of the model picker, for an account without access to it.
+  --no-mythos  Leave Mythos out of the model picker, if none of your accounts has access to it.
 
 What changes for the user:
 
@@ -37,6 +38,9 @@ What changes for the user:
 - A thinking row shows every digit of its live token estimate. Once the API message ends, its first
   thinking row shows the API's count.
 - The model picker offers MODEL_LINEUP, and DEFAULT_MODEL is the default.
+- Each folder can have its own Claude account. The status bar shows the account of the window's
+  folder, and a click on it changes that account or adds one. claude-account.js describes the file
+  with the choices, which also says which accounts have Mythos.
 - A chat's tab has a spinning logo while its session or a background task runs. After a turn, a
   spinner says how many background tasks still run, and names those that have a description.
 - The Sessions list opens ordinary chat tabs.
@@ -1376,6 +1380,25 @@ def thinking_tokens() -> Feature:
 	}
 
 
+# A JS function expression that gives the window the Claude account of its folder. extension.js gets
+# it, along with a call to it.
+CLAUDE_ACCOUNT = Path(__file__).resolve().with_name("claude-account.js")
+
+
+def claude_account() -> Feature:
+	"""Run each window under the Claude account that the user chose for its folder, and show that
+	account in the status bar."""
+	script = CLAUDE_ACCOUNT.read_text(encoding="utf-8")
+	return {
+		"extension.js": [
+			# Choose the account before any code of upstream's reads CLAUDE_CONFIG_DIR.
+			#
+			# model_picker reads pccAccount too, which says whether the account has Mythos.
+			Pattern(r"\A", lambda _: f'const pccAccount=({script})(require("vscode"));'),
+		],
+	}
+
+
 MYTHOS = "claude-mythos-5-2"
 
 # The model picker's rows, in order, as (model ID, label).
@@ -1401,19 +1424,29 @@ STAND_INS = {MYTHOS: "claude-fable-5-2"}
 
 
 def cli_settings(lineup: list[tuple[str, str]]) -> str:
-	"""Return the chat CLI's model settings as a JS literal. They make DEFAULT_MODEL the default,
+	"""Return a JS expression for the chat CLI's model settings. They make DEFAULT_MODEL the default,
 	and replace the model picker's built-in rows with `lineup`, (model ID, label) pairs in order. A
 	model that is set explicitly still wins over the default.
+
+	If the window's account doesn't have Mythos (see claude_account), the row for it is left out.
+	All accounts share ~/.claude/settings.json, so a pick of Mythos under another account is also
+	replaced by DEFAULT_MODEL.
 
 	The CLI keeps its Default row first, and drops the models that the account can't use. It also
 	drops Mythos when it lacks the server's model list. It appends the session's model if that is
 	missing, and describes each lineup row as "Custom model (<ID>)". models_fixup corrects the order
 	and the texts, and adds the missing rows that have a stand-in."""
 	options = [{"model": model, "label": label} for model, label in lineup]
-	return js_literal({
+	settings = js_literal({
 		"env":         {"ANTHROPIC_DEFAULT_MODEL": DEFAULT_MODEL},
 		"modelPicker": {"replaceBuiltInOptions": True, "options": options},
 	})
+	return (
+		"((s)=>{if(!pccAccount.hasMythos){let p=s.modelPicker;"
+		f"p.options=p.options.filter((o)=>o.model!=={js_literal(MYTHOS)});"
+		f'if(pccAccount.savedModel()?.includes("mythos"))s.model={js_literal(DEFAULT_MODEL)}'
+		f"}}return s}})({settings})"
+	)
 
 
 def models_fixup(lineup: list[tuple[str, str]]) -> str:
@@ -1423,14 +1456,16 @@ def models_fixup(lineup: list[tuple[str, str]]) -> str:
 	label.
 
 	A lineup row that the CLI left out is copied from its stand-in (see STAND_INS), unless it
-	doesn't have one or the CLI listed the model as unavailable."""
+	doesn't have one or the CLI listed the model as unavailable. If the window's account doesn't
+	have Mythos, `lineup` counts as not having it either."""
 	stand_ins = {model: STAND_INS[model] for model, _ in lineup if model in STAND_INS}
 	# The CLI returns only the Default row, the lineup's rows and the session's model, so a stand-in
 	# from outside the lineup wouldn't be there to copy.
 	assert set(stand_ins.values()) <= {model for model, _ in lineup}, stand_ins
 	return (
 		"(r)=>{let m=r?.models;if(!Array.isArray(m))return r;"
-		f"let L={js_literal(lineup)},S={js_literal(stand_ins)},u=r.unavailable_models??[],"
+		f"let L={js_literal(lineup)}.filter(([id])=>pccAccount.hasMythos||id!=={js_literal(MYTHOS)}),"
+		f"S={js_literal(stand_ins)},u=r.unavailable_models??[],"
 		'o=m.filter((x)=>x.value!=="default"),f=(id,rows)=>rows.find((x)=>x.resolvedModel===id);'
 		'return{...r,models:[...m.filter((x)=>x.value==="default"),...L.flatMap(([id,label])=>{'
 		"let x=f(id,o);"
@@ -1441,8 +1476,8 @@ def models_fixup(lineup: list[tuple[str, str]]) -> str:
 
 
 def model_picker(mythos: bool) -> Feature:
-	"""Offer MODEL_LINEUP in the model picker, without Mythos if `mythos` is false, and make
-	DEFAULT_MODEL the default."""
+	"""Offer MODEL_LINEUP in the model picker, without Mythos if `mythos` is false or the window's
+	account doesn't have it, and make DEFAULT_MODEL the default."""
 	lineup = [entry for entry in MODEL_LINEUP if mythos or entry[0] != MYTHOS]
 	return {
 		"webview/index.js": [
@@ -1718,6 +1753,7 @@ def patterns(mythos: bool) -> dict[str, dict[str, Patterns]]:
 		"input width":      input_width(),
 		"context usage":    context_usage(),
 		"thinking tokens":  thinking_tokens(),
+		"claude account":   claude_account(),
 		"model picker":     model_picker(mythos),
 		"background tasks": background_tasks(),
 		"session tabs":     session_tabs(),
