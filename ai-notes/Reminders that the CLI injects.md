@@ -9,8 +9,9 @@ Written on 2026-12-26 with 2.1.357. Each injection is a transcript line with `ty
   - It applies to every model, also to those that don't get the CLI's own note.
   - A value that doesn't parse, `[]`, or an object instead of an array turns the note off without any message. An empty string leaves the CLI's own rule.
   - The schema also has `long_call_seconds` and `every_turn`; what they do wasn't tested. A rule with `long_call_seconds` but without `result_seconds` never fired.
-- `slow_commands()` sets the variable in the extension's process. A `claude` started from a terminal doesn't get it.
-- If the reminder comes after 15 seconds again, check whether the variable's name is still in the binary (`rg -a -c CLAUDE_CODE_AMBER_TRESTLE BINARY`).
+  - The CLI replaces `{seconds}`, `{minutes}` and `{count}` in the text (read from the machine code, not tested).
+- `slow_commands()` sets the variable to `[]` in the extension's process, which removes the note. A `claude` started from a terminal doesn't get the variable. A higher limit isn't worth it: the note comes with the finished result, never while a command runs, and Bash moves a foreground command to the background after at most 10 minutes by default.
+- If the note comes back, check whether the variable's name is still in the binary (`rg -a -c CLAUDE_CODE_AMBER_TRESTLE BINARY`).
 
 ## The others, in the 150 newest transcripts (VS Code, 2.1.354 to 2.1.357)
 

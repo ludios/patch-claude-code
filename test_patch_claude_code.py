@@ -421,21 +421,6 @@ def test_only_unused_signatures_are_left_out_of_saved_thoughts() -> None:
 	assert json.loads(result.stdout) == [given, expected, expected]
 
 
-@needs_node
-def test_slow_command_rule_reaches_the_environment_unless_the_user_set_one() -> None:
-	script = "console.log(process.env.CLAUDE_CODE_AMBER_TRESTLE)"
-	text, problems = patcher.apply_patterns("extension.js", script, patcher.slow_commands()["extension.js"])
-	assert problems == []
-	def printed(env: dict[str, str]) -> object:
-		"""Return the JSON value that the patched script prints when it is
-		run with the variables of `env` added to the environment."""
-		inherited = {name: value for name, value in os.environ.items() if name != "CLAUDE_CODE_AMBER_TRESTLE"}
-		result = subprocess.run(["node", "-e", text], env=inherited | env, check=True, capture_output=True, text=True)
-		return json.loads(result.stdout)
-	assert printed({}) == [patcher.SLOW_COMMAND_RULE]
-	assert printed({"CLAUDE_CODE_AMBER_TRESTLE": "[]"}) == []
-
-
 def test_call_summary() -> None:
 	"""Each case is a tool's name, its input, the header that the webview
 	makes for the call (None: making it fails), and the expected summary."""

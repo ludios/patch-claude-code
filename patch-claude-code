@@ -40,8 +40,7 @@ What changes for the user:
 - Each folder can have its own Claude account. The status bar shows the account of the window's
   folder, and a click on it changes that account or adds one. claude-account.js describes the file
   with the choices, which also says which accounts have Mythos.
-- Claude is told to make slow commands faster only after a call that took 15 minutes, not after one
-  that took 15 seconds.
+- Claude isn't told to make its commands faster whenever one took 15 seconds.
 - A chat's tab has a spinning logo while its session or a background task runs. After a turn, a
   spinner says how many background tasks still run, and names those that have a description.
 - The Sessions list opens ordinary chat tabs.
@@ -1413,39 +1412,17 @@ def claude_account() -> Feature:
 	}
 
 
-# When the CLI tells Claude to make slow commands faster: after a tool call that took at least
-# result_seconds, but at most once in min_gap_seconds and max_per_turn times in a turn. The CLI's own
-# rule, which is only for Opus 5.6, differs only in its result_seconds, which is 15.
-SLOW_COMMAND_RULE = {
-	"text": (
-		"One of your commands was slow. From now on, make slow commands finish sooner. Still run every"
-		" test and check you normally would, just as often, including the slow ones. Split slow"
-		" commands, such as test suites, into parts that don't depend on each other and run them at the"
-		" same time in one tool call. When you write a script to check or measure something, make it"
-		" finish in about a minute, unless you need a longer run to get a reliable answer. Don't save"
-		" time in a way that could overload the computer, damage the user's project, or make the results"
-		" less reliable. Before deleting something you didn't create, look at what it contains, and ask"
-		" first if it holds anything the user didn't mention. Still ask for authorization when you"
-		" normally would, and keep working if the user asked you to."
-	),
-	"result_seconds":  15 * 60,
-	"max_per_turn":    30,
-	"min_gap_seconds": 60,
-}
-
-
 def slow_commands() -> Feature:
-	"""Have the CLI use SLOW_COMMAND_RULE instead of its own rule."""
-	rules = js_literal([SLOW_COMMAND_RULE])
+	"""Keep the CLI from telling Claude to make its commands faster. It does that after a tool call
+	that took 15 seconds or more, up to once a minute."""
 	return {
 		"extension.js": [
-			# Set the variable from which the CLI reads its rules, unless the user has set it. The CLIs
-			# inherit the environment of the extension's process.
+			# Give the CLI an empty list of rules for this note, in place of its own rule, unless the
+			# user has set the variable. The CLIs inherit the environment of the extension's process.
 			#
-			# The variable isn't documented. If the CLI can't parse its value, it doesn't have any rule,
-			# not even its own. If an update drops the variable, this pattern still matches, but the
-			# reminder comes after 15 seconds again.
-			Pattern(r"\A", lambda _: f"process.env.CLAUDE_CODE_AMBER_TRESTLE??=JSON.stringify({rules});"),
+			# The variable isn't documented. If an update drops it, this pattern still matches, but the
+			# note comes back.
+			Pattern(r"\A", 'process.env.CLAUDE_CODE_AMBER_TRESTLE??="[]";'),
 		],
 	}
 
