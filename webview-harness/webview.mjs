@@ -116,10 +116,10 @@ async function openTab(chrome) {
 	output.on("data", (chunk) => {
 		const messages = (received + chunk).split("\0");
 		received = messages.pop();
-		for (const {id, method, params, result, error} of messages.map((message) => JSON.parse(message))) {
-			// This is how Chrome reports a crash of the page, whose commands then stay unanswered.
-			if (method === "Inspector.detached")
-				fail(`the page is gone: ${params.reason}`);
+		for (const {id, method, result, error} of messages.map((message) => JSON.parse(message))) {
+			// The page's process has died, so its commands would stay unanswered.
+			if (method === "Inspector.targetCrashed" || method === "Inspector.detached")
+				fail("the page has crashed");
 			const command = waiting.get(id);
 			waiting.delete(id);
 			if (error)
