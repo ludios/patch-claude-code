@@ -869,6 +869,13 @@ CALL_SUMMARY = (
 )
 
 
+# How many of its latest tool calls a fold row lists. A row shows only those that fit on its one line,
+# and 50 fill about 5,000px even if they are as short as "cat 1". The row is redrawn for each new call
+# and each piece of a thought. In a turn with 200 calls, summarizing all of them took almost a
+# quarter of the page's work for each further call.
+FOLD_ROW_CALLS = 50
+
+
 def fold_rows() -> Feature:
 	"""List the latest tool calls in each fold row, and make the row dimmer than the replies."""
 	return {
@@ -956,7 +963,7 @@ def fold_rows() -> Feature:
 
 				# Draw the summaries right before the fold row's last child, the chevron. `calls`
 				# has only the main thread's tool calls, whereas the number in the row's label also
-				# counts those of subagents.
+				# counts those of subagents. Only the latest FOLD_ROW_CALLS are listed.
 				Pattern((r"(?P<head>function ID\(\{)"
 				         r"(?P<until_chevron>fold:(?P<fold>ID),isExpanded:(?P<is_expanded>ID),(?:(?!function )[\s\S])*?"
 				         r'"data-testid":"focus-fold-row"(?:(?!function )[\s\S])*?)'
@@ -964,7 +971,8 @@ def fold_rows() -> Feature:
 				        r"\g<head>pccContext,\g<until_chevron>"
 				        r"!\g<is_new_look>()&&!\g<is_expanded>&&\g<fold>.calls.length>0&&"
 				        r'\g<jsx>("span",{"data-pcc-calls":"",children:\g<jsx>("bdi",{dir:"ltr",'
-				        r'children:\g<fold>.calls.map((call)=>pccSummary(call.content,pccContext)).join(" ▸ ")})}),\g<chevron>'),
+				        rf"children:\g<fold>.calls.slice(-{FOLD_ROW_CALLS})"
+				        r'.map((call)=>pccSummary(call.content,pccContext)).join(" ▸ ")})}),\g<chevron>'),
 			],
 		],
 	}
