@@ -10,8 +10,7 @@ Written on 2026-12-26 with 2.1.357. Each injection is a transcript line with `ty
   - A value that doesn't parse, `[]`, or an object instead of an array turns the note off without any message. An empty or blank string leaves the CLI's own rule.
   - The schema also has `long_call_seconds` and `every_turn`; what they do wasn't tested. A rule with `long_call_seconds` but without `result_seconds` never fired.
   - The CLI replaces `{seconds}`, `{minutes}` and `{count}` in the text (read from the machine code, not tested).
-- `slow_commands()` sets the variable to `[]` in the process that runs the extensions, unless it is set already. The chats' CLIs inherit it, and so does what they run. A `claude` started from a terminal doesn't get it.
-- `"CLAUDE_CODE_AMBER_TRESTLE": "[]"` in the `env` of `~/.claude/settings.json` works too (tested on 2.1.358), and also covers terminals.
+- The user's `~/.claude/settings.json`, which all accounts share, has `"CLAUDE_CODE_AMBER_TRESTLE": "[]"` in its `env`. That removes the note from chats and terminals (tested on 2.1.358), so nothing is patched for this.
 - The note comes with a tool result, so it can't interrupt a call. But the command can still be running then, if Bash has just moved it to the background; that result says so itself. By default, Bash does that after at most 10 minutes, so a limit of 15 minutes would hardly ever apply to a command.
 - If the note comes back, check whether the variable's name is still in the binary (`rg -a -c CLAUDE_CODE_AMBER_TRESTLE BINARY`).
 
@@ -25,6 +24,6 @@ Written on 2026-12-26 with 2.1.357. Each injection is a transcript line with `ty
 
 ## How to test and how this was found
 
-- Test with a stand-in API, as in "Comparing what CLI versions send as tool results": answer the first request with a Bash call of `sleep 17`, and look for the text in the second request. Use Opus 5.6, and an environment without `CLAUDE_CODE_AMBER_TRESTLE`: a command that a patched chat runs inherits it. To use `bypassPermissions` under `unshare`, map the current user, not root.
+- Test with a stand-in API, as in "Comparing what CLI versions send as tool results": answer the first request with a Bash call of `sleep 17`, and look for the text in the second request. Use Opus 5.6, and an environment and a `HOME` that don't set `CLAUDE_CODE_AMBER_TRESTLE`. To use `bypassPermissions` under `unshare`, map the current user, not root.
 - The binary has machine code, so read "Comparing two compiled claude binaries" in ~/code/crawling/claude-code-size-analysis/ai-notes first. In short: find the text's number in StringConstants, then the `mov r32, imm32` that loads it, then the function's callers.
 - What gave the variable's name: the image's NamesOfSites section has one u16 for each property access, in the order of the code, and it is the number of a StringHeader. A function's accesses are therefore next to each other. The code names an access by a number that grows by 2 from one to the next; to find where a function's names start, look for a name that it must use (here `some`) at the right distance from an env var that it reads twice.

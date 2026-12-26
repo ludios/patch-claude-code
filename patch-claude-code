@@ -40,8 +40,6 @@ What changes for the user:
 - Each folder can have its own Claude account. The status bar shows the account of the window's
   folder, and a click on it changes that account or adds one. claude-account.js describes the file
   with the choices, which also says which accounts have Mythos.
-- The CLI doesn't tell Claude to make its commands faster anymore. Upstream's does, after a tool
-  call that took 15 seconds or more.
 - A chat's tab has a spinning logo while its session or a background task runs. After a turn, a
   spinner says how many background tasks still run, and names those that have a description.
 - The Sessions list opens ordinary chat tabs.
@@ -1423,23 +1421,6 @@ def claude_account() -> Feature:
 	}
 
 
-def slow_commands() -> Feature:
-	"""Keep the CLI from telling Claude to make its commands faster. Without this patch, it tells
-	some models, such as Opus 5.6, after a tool call that took 15 seconds or more, up to once a
-	minute."""
-	return {
-		"extension.js": [
-			# Give the CLI an empty list of rules for this note, in place of its own rule, unless
-			# the user has set the variable. The CLIs inherit the environment of the extension's
-			# process.
-			#
-			# The variable isn't documented. If an update drops it, this pattern still matches, but
-			# the note comes back.
-			Pattern(r"\A", 'process.env.CLAUDE_CODE_AMBER_TRESTLE??="[]";'),
-		],
-	}
-
-
 MYTHOS = "claude-mythos-5-2"
 
 # The model picker's rows, in order, as (model ID, label).
@@ -1814,7 +1795,6 @@ def patterns() -> dict[str, dict[str, Patterns]]:
 		"context usage":    context_usage(),
 		"thinking tokens":  thinking_tokens(),
 		"claude account":   claude_account(),
-		"slow commands":    slow_commands(),
 		"model picker":     model_picker(),
 		"background tasks": background_tasks(),
 		"session tabs":     session_tabs(),
