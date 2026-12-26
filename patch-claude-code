@@ -381,11 +381,11 @@ def replies() -> Feature:
 			#
 			# The text of replies:
 			#
-			# - REPLY_TEXT selects only markdown roots directly inside a reply, its narration summary,
-			#   a /btw answer or a bookmarked reply. Thoughts, tool output and dialogs have their
-			#   markdown deeper inside other elements.
-			# - The line height is that of the chat. The side panels are outside the element that sets
-			#   it for the chat.
+			# - REPLY_TEXT selects only markdown roots directly inside a reply, its narration
+			#   summary, a /btw answer or a bookmarked reply. Thoughts, tool output and dialogs have
+			#   their markdown deeper inside other elements.
+			# - The line height is that of the chat. The side panels are outside the element that
+			#   sets it for the chat.
 			# - Adjacent paragraphs directly in a root are 1em apart instead of .2em, as far as a
 			#   list is from the paragraphs around it. The gap has to come from the upper
 			#   paragraph's bottom margin, because a summary's last paragraph is inline, and
