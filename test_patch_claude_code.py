@@ -17,6 +17,8 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -354,6 +356,23 @@ def test_status_board_redraws_its_lines_on_a_terminal(monkeypatch: pytest.Monkey
 		"\x1b[K1.9   starti\n\x1b[K1.10  starti\n"
 		"\x1b[2A\x1b[K1.9   starti\n\x1b[K1.10  1/6 in\n"
 	)
+
+
+def test_a_second_run_waits_for_the_first(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+	ended = []
+	def second_run() -> None:
+		with patcher.only_run(tmp_path):
+			ended.append("second")
+	thread = threading.Thread(target=second_run, daemon=True)
+	with patcher.only_run(tmp_path):
+		thread.start()
+		deadline = time.monotonic() + 10
+		while "waiting for another run" not in capsys.readouterr().out:
+			assert time.monotonic() < deadline, "the second run didn't wait"
+			time.sleep(0.01)
+		ended.append("first")
+	thread.join(timeout=10)
+	assert ended == ["first", "second"]
 
 
 def test_only_the_newest_version_must_patch_fully(
