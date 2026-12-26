@@ -17,7 +17,7 @@ What changes for the user:
 - Text in the chat font is set in Inter Display, if the machine that draws the VS Code window has
   it.
 - Replies, inline code and tables are restyled for easier reading. Answers to /btw questions
-  look like replies.
+  and bookmarked replies look like the replies in the chat.
 - The user's prompts stand out, are shown in full, and scroll away with their turns.
 - A long chat keeps four times as many rows as upstream's. A reopened one loads messages from before
   a compaction by itself until it has about 2,400 rows, and a click on "Show older messages" loads
@@ -353,10 +353,14 @@ def tool_headers() -> Feature:
 # attribute data-assistant-message.
 #
 # REPLY_TEXT selects the text in replies, including their narration summaries, which are thinking
-# blocks that the webview shows as text, and the text of answers in the "Side question" panel, which
-# /btw opens. HASH in it stands for the hash of the markdown component's classes (see add_rules).
+# blocks that the webview shows as text. It also selects the text of answers in the "Side question"
+# panel, which /btw opens, and of replies in the Bookmarks panel. HASH in it stands for the hash of
+# the markdown component's classes (see add_rules).
 REPLY      = "[data-testid=assistant-message]"
-REPLY_TEXT = f":is({REPLY}, {REPLY} > [class*=narrationSummary_], [class*=answer_]) > .root_HASH"
+REPLY_TEXT = (
+	f":is({REPLY}, {REPLY} > [class*=narrationSummary_], [class*=answer_], [class*=reprintText_])"
+	" > .root_HASH"
+)
 
 # This pseudo-class matches the last child while ignoring the "Copy Link" menu, which the webview
 # appends to the markdown root while the menu is open.
@@ -369,7 +373,7 @@ TABLE_LINE = "color-mix(in srgb,var(--app-input-border),var(--app-primary-foregr
 
 def replies() -> Feature:
 	"""Restyle replies, inline code and tables for easier reading, and make answers to /btw questions
-	look like replies."""
+	and bookmarked replies look like the replies in the chat."""
 	return {
 		"webview/index.css": [
 			# Restyle the text of replies, and match inline code to the text around it in all of the
@@ -377,11 +381,11 @@ def replies() -> Feature:
 			#
 			# The text of replies:
 			#
-			# - REPLY_TEXT selects only markdown roots directly inside a reply, its narration summary
-			#   or a /btw answer. Thoughts, tool output and dialogs have their markdown deeper inside
-			#   other elements.
-			# - The line height is that of the chat. The "Side question" panel is outside the element
-			#   that sets it for the chat.
+			# - REPLY_TEXT selects only markdown roots directly inside a reply, its narration summary,
+			#   a /btw answer or a bookmarked reply. Thoughts, tool output and dialogs have their
+			#   markdown deeper inside other elements.
+			# - The line height is that of the chat. The side panels are outside the element that sets
+			#   it for the chat.
 			# - Adjacent paragraphs directly in a root are 1em apart instead of .2em, as far as a
 			#   list is from the paragraphs around it. The gap has to come from the upper
 			#   paragraph's bottom margin, because a summary's last paragraph is inline, and
