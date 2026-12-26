@@ -44,7 +44,10 @@ export function findSession(wanted) {
 	return {id: path.basename(files[0], ".jsonl"), cwd: JSON.parse(cwd[1])};
 }
 
-/** @returns {object} a stand-in for the vscode module: every property, call and construction of it gives another one */
+/**
+ * @returns {object} a stand-in for the vscode module: every property, call and construction of it gives another one.
+ *   But its window has no folder open, because claude-account.js would look for the account of that folder.
+ */
 function vscodeStub() {
 	return new Proxy(function () {}, {
 		get(target, name) {
@@ -52,6 +55,8 @@ function vscodeStub() {
 				return () => "";
 			// Without this, an await of a stand-in would never end.
 			if (name === "then")
+				return undefined;
+			if (name === "workspaceFolders")
 				return undefined;
 			return target[name] ?? vscodeStub();
 		},
