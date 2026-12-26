@@ -24,9 +24,10 @@
 //
 // "projects" gives a directory and everything in it an account; the
 // innermost directory wins. "mythos" lists the accounts that can use Mythos,
-// which the windows of the others then don't offer ([] if none can). Without
-// it, every window does. The file isn't in the projects, because a
-// repository that somebody else wrote must not choose the account.
+// and the windows of the others don't offer it. If the list is empty, no
+// window offers it; if the key is missing, every window does. The file isn't
+// in the projects, because a repository that somebody else wrote must not
+// choose the account.
 // oxlint-disable-next-line no-unused-expressions -- patch-claude-code calls it
 ((vscode) => {
 	const fs = require("node:fs");
@@ -155,15 +156,6 @@
 			await vscode.commands.executeCommand("workbench.action.reloadWindow");
 	}
 
-	/**
-	 * @returns {string | undefined} the model that the settings, which the
-	 *   accounts share, have for new chats
-	 */
-	function savedModel() {
-		const file = path.join(DEFAULT_DIR, "settings.json");
-		return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")).model : undefined;
-	}
-
 	try {
 		const {mythos, projects} = readChoices();
 		const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
@@ -180,7 +172,7 @@
 			item.command = COMMAND;
 			item.show();
 		}
-		return {hasMythos: mythos?.includes(name) ?? true, savedModel};
+		return {hasMythos: mythos?.includes(name) ?? true};
 	} catch (error) {
 		// VS Code only logs why an extension failed to start. Going on would
 		// use an account that the user may not have meant.

@@ -14,6 +14,7 @@ The comment at the top of `claude-account.js` has the design and the format of `
 - `skills/synced`, `plugins/synced` and `cache/model-catalog` have an entry for each account UUID, so sharing them is safe.
 - MCP logins are in `.credentials.json`, so each account needs its own. Trusted folders and user-scope MCP servers are in `.claude.json`: a new account gets a copy of them once.
 - The picked model is in the shared `settings.json`, so a pick applies to every account. To have one project start with Mythos, put `"model"` in its `.claude/settings.local.json`.
+- Where the account lacks Mythos, the patch passes an `availableModels` without it in `--settings`. The CLI then starts with `ANTHROPIC_DEFAULT_MODEL` if the user's or the project's settings say Mythos, but keeps any other model that a project sets. An own check of `settings.json` got both of these wrong.
 
 ## Limits
 

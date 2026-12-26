@@ -70,7 +70,7 @@ def home(tmp_path: Path) -> Path:
 	claude = tmp_path / ".claude"
 	(claude / "projects").mkdir(parents=True)
 	(claude / "backups").mkdir()
-	(claude / "settings.json").write_text('{"model": "claude-mythos-5-2"}')
+	(claude / "settings.json").write_text("{}")
 	(claude / ".credentials.json").write_text("the default account's login")
 	(tmp_path / ".claude.json").write_text(json.dumps({
 		"hasCompletedOnboarding": True,
@@ -180,22 +180,21 @@ def test_bad_name_is_refused(home: Path) -> None:
 	assert not (home / ".claude" / "accounts.json").exists()
 
 
-@pytest.mark.parametrize("has_mythos", [True, False])
-def test_mythos_only_where_the_account_has_it(home: Path, has_mythos: bool) -> None:
-	"""An account without Mythos isn't offered it, and doesn't get it from
-	the settings that it shares with an account that has it."""
+@pytest.mark.parametrize(("mythos", "has_mythos"), [(["max"], True), (["default"], False), ([], False)])
+def test_mythos_only_where_the_account_has_it(home: Path, mythos: list[str], has_mythos: bool) -> None:
+	"""An account without Mythos doesn't get a row for it in the model picker,
+	and its CLI may use only the other models."""
 	loader = importlib.machinery.SourceFileLoader("patch_claude_code", str(PATCHER))
 	patcher = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 	loader.exec_module(patcher)
-	write_choices(home, {"mythos": ["max" if has_mythos else "default"], "projects": {"/w": "max"}})
+	write_choices(home, {"mythos": mythos, "projects": {"/w": "max"}})
 	rows = [{"value": model, "resolvedModel": model} for model, _ in patcher.MODEL_LINEUP if model != patcher.MYTHOS]
 	window = open_window(home, "/w", expressions=(
-		patcher.cli_settings(),
+		f"({patcher.cli_settings()})",
 		f"({patcher.models_fixup()})({json.dumps({'models': rows})})",
 	))
 	settings, response = window["values"]
 	assert window["hasMythos"] is has_mythos
-	assert settings.get("model") == (None if has_mythos else patcher.DEFAULT_MODEL)
+	assert settings.get("availableModels") == (None if has_mythos else patcher.FAMILIES_BESIDES_MYTHOS)
 	lineup = [model for model, _ in patcher.MODEL_LINEUP if has_mythos or model != patcher.MYTHOS]
-	assert [option["model"] for option in settings["modelPicker"]["options"]] == lineup
 	assert [row["value"] for row in response["models"]] == lineup

@@ -1418,6 +1418,9 @@ MODEL_LINEUP = [
 # The model of a session if the user hasn't set one. The CLI's own default depends on the account.
 DEFAULT_MODEL = "claude-opus-5-5"
 
+# The other model families, by their names in the CLI's availableModels setting.
+FAMILIES_BESIDES_MYTHOS = ["fable", "opus", "sonnet", "haiku"]
+
 # {model ID: ID of its stand-in}. If the CLI leaves out one of these models, models_fixup copies its
 # picker row from the stand-in's. The CLI leaves out Mythos whenever it lacks the server's model
 # list.
@@ -1428,13 +1431,13 @@ STAND_INS = {MYTHOS: "claude-fable-5-2"}
 
 
 def cli_settings() -> str:
-	"""Return a JS expression for the chat CLI's model settings. They make DEFAULT_MODEL the default,
-	and replace the model picker's built-in rows with MODEL_LINEUP. A model that is set explicitly
-	still wins over the default.
+	"""Return a JS expression for the chat CLI's model settings. They make DEFAULT_MODEL the
+	default, and replace the model picker's built-in rows with MODEL_LINEUP. A model that is set
+	explicitly still wins over the default.
 
-	If the window's account doesn't have Mythos (see claude_account), the row for it is left out.
-	All accounts share ~/.claude/settings.json, so a pick of Mythos under another account is also
-	replaced by DEFAULT_MODEL.
+	If the window's account doesn't have Mythos (see claude_account), the CLI may use only the other
+	families. It then ignores Mythos wherever it is set, such as in ~/.claude/settings.json, which
+	all accounts share.
 
 	The CLI keeps its Default row first, and drops the models that the account can't use. It also
 	drops Mythos when it lacks the server's model list. It appends the session's model if that is
@@ -1445,12 +1448,7 @@ def cli_settings() -> str:
 		"env":         {"ANTHROPIC_DEFAULT_MODEL": DEFAULT_MODEL},
 		"modelPicker": {"replaceBuiltInOptions": True, "options": options},
 	})
-	return (
-		"((s)=>{if(!pccAccount.hasMythos){let p=s.modelPicker;"
-		f"p.options=p.options.filter((o)=>o.model!=={js_literal(MYTHOS)});"
-		f'if(pccAccount.savedModel()?.includes("mythos"))s.model={js_literal(DEFAULT_MODEL)}'
-		f"}}return s}})({settings})"
-	)
+	return f"{{...{settings},...pccAccount.hasMythos?{{}}:{{availableModels:{js_literal(FAMILIES_BESIDES_MYTHOS)}}}}}"
 
 
 def models_fixup() -> str:
