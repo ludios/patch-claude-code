@@ -34,9 +34,11 @@
   python3 webview-harness/build.py --stock /tmp/pcc-stock
   node webview-harness/bench.mjs /tmp/pcc-new SESSION_ID text tools   # main-thread time
   node webview-harness/older-messages.mjs /tmp/pcc-new SESSION_ID click
+  node webview-harness/line-counts.mjs /tmp/pcc-new SESSION_ID        # "(N more lines)", after a change to LINE_COUNTER
   ```
 
   - For another check, write a script around `openWebview` like `older-messages.mjs`. `page.run(FUNCTION, ...ARGS)` runs a function in the page, where `harness` (from `page.js`) has the session and feeds it frames.
+  - To open the side panels, append `;window.testHooks={kw,kf,m2,j0};` (names in 2.1.357) to the build's `index.js`. With `s=harness.session()`, set `kw(s).value={...kw(s).value,visible:true,pending:null,thread:[{id:"1",item:{kind:"answer",question,response}}]}` for `/btw`. For Bookmarks, set `bookmarksSupported:true` in `s.config.value`, `m2(j0(s)).list.value={bookmarks:[{uuid,addedAt}],loaded:true}` with the `uuid` of a reply in the chat, and `kf(s).value={visible:true,selected:uuid}`, with the `/btw` panel closed.
   - If an update of the extension breaks the harness, first look at `HOOKS` in `build.py`, then at the answers and the stand-ins in `webview.mjs`.
   - The repo is public, so keep screenshots, profiles and transcripts of real sessions out of it.
   - To read a doctored transcript, put it at `projects/<the cwd's directory name>/ID.jsonl` under a directory that `CLAUDE_CONFIG_DIR` names.
@@ -45,4 +47,5 @@
   - For a running subagent, with Focus view on, set `harness.session().busy.value=true`, `harness.feed` an assistant message with an `Agent` tool call, then the `task_started` frame above with that call's ID as `tool_use_id`. To give the row a current step and token counts, also feed `{type:"system",subtype:"task_progress",task_id,tool_use_id,description,usage:{total_tokens,tool_uses,duration_ms}}`.
   - Before using VS Code's node, run that file by its full path (`~/.vscode-server/cli/servers/*/server/node --version`, one server directory at a time): the newest directory's can fail with ENOENT, as it may not be patched for NixOS yet.
   - To check for overlaps, compare what is painted (`elementFromPoint`, screenshots): the client rects of text also cover the parts that a cell clips.
+  - To find layout thrashing on a busy machine, compare `LayoutCount` from `page.metrics()` instead of times, as `line-counts.mjs` does.
   - Times measured per animation frame hide the main-thread cost, so the bench compares CDP's `TaskDuration`. For profiles in which lines mean something, format the `index.js` of the build with `oxfmt`. Time the builds that you compare one after another: running four at once made some results three times too high.
