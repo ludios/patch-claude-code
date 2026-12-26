@@ -870,11 +870,21 @@ CALL_SUMMARY = (
 )
 
 
-# How many of its latest tool calls a fold row lists. A row shows only those that fit on its one line,
-# and 50 fill about 5,000px even if they are as short as "cat 1". The row is redrawn for each new call
-# and each piece of a thought. In a turn with 200 calls, summarizing all of them took almost a
-# quarter of the page's work for each further call.
-FOLD_ROW_CALLS = 50
+# JS that declares pccCachedSummary, which returns what pccSummary (see CALL_SUMMARY) returned for
+# the same call before. All fold rows are redrawn for each new call and each piece of a thought, so
+# without a cache, every call in the chat would be summarized again each time.
+#
+# A call gets a new input object when its input is complete, so the object stands for the call. Of
+# the app context, headers use only the default directory, to shorten the paths in searches.
+SUMMARY_CACHE = (
+	"var pccSummaries=new WeakMap;"
+	"function pccCachedSummary(call,context){"
+	"let{input}=call,cwd=context.defaultCwd?.value,known=pccSummaries.get(input);"
+	"if(!known||known.cwd!==cwd){"
+	"known={cwd,summary:pccSummary(call,context)};"
+	"if(Object(input)===input)pccSummaries.set(input,known)}"
+	"return known.summary}"
+)
 
 
 def fold_rows() -> Feature:
@@ -949,13 +959,13 @@ def fold_rows() -> Feature:
 			# many there are, and which tool is running. An unfolded row stays as it is, and so does
 			# the new look, whose fold rows already say more.
 			[
-				# Add CALL_SUMMARY, as pccSummary, right after the function that makes a tool call's
-				# header from its tool_use block and the app context. In the new look, that function
-				# calls `step` instead of `header` for one kind of tool.
+				# Add CALL_SUMMARY, as pccSummary, and SUMMARY_CACHE right after the function that
+				# makes a tool call's header from its tool_use block and the app context. In the new
+				# look, that function calls `step` instead of `header` for one kind of tool.
 				Pattern((r"function (ID)\((ID),(ID)\)\{let (ID)=ID\(\2,\3\);"
 				         r"return (?:ID\(\)&&\4 instanceof ID\?\4\.step\(\2\.input\):)?"
 				         r"\4\.header\(\3,\2\.input\)\}"),
-				        lambda match: match[0] + "function pccSummary" + CALL_SUMMARY.replace("HEADER", match[1])),
+				        lambda match: match[0] + "function pccSummary" + CALL_SUMMARY.replace("HEADER", match[1]) + SUMMARY_CACHE),
 
 				# Pass the app context to the fold row, which needs it to summarize the tool calls.
 				Pattern((r"(\{fold:ID,isExpanded:ID,)"
@@ -964,7 +974,7 @@ def fold_rows() -> Feature:
 
 				# Draw the summaries right before the fold row's last child, the chevron. `calls`
 				# has only the main thread's tool calls, whereas the number in the row's label also
-				# counts those of subagents. Only the latest FOLD_ROW_CALLS are listed.
+				# counts those of subagents.
 				Pattern((r"(?P<head>function ID\(\{)"
 				         r"(?P<until_chevron>fold:(?P<fold>ID),isExpanded:(?P<is_expanded>ID),(?:(?!function )[\s\S])*?"
 				         r'"data-testid":"focus-fold-row"(?:(?!function )[\s\S])*?)'
@@ -972,8 +982,7 @@ def fold_rows() -> Feature:
 				        r"\g<head>pccContext,\g<until_chevron>"
 				        r"!\g<is_new_look>()&&!\g<is_expanded>&&\g<fold>.calls.length>0&&"
 				        r'\g<jsx>("span",{"data-pcc-calls":"",children:\g<jsx>("bdi",{dir:"ltr",'
-				        rf"children:\g<fold>.calls.slice(-{FOLD_ROW_CALLS})"
-				        r'.map((call)=>pccSummary(call.content,pccContext)).join(" ▸ ")})}),\g<chevron>'),
+				        r'children:\g<fold>.calls.map((call)=>pccCachedSummary(call.content,pccContext)).join(" ▸ ")})}),\g<chevron>'),
 			],
 		],
 	}

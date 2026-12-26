@@ -421,6 +421,22 @@ def test_only_unused_signatures_are_left_out_of_saved_thoughts() -> None:
 	assert json.loads(result.stdout) == [given, expected, expected]
 
 
+@needs_node
+def test_a_call_is_summarized_again_only_if_its_input_or_the_directory_changes() -> None:
+	"""The script asks for the summary of the same call twice, then with another directory, with
+	another input, and twice with an input that can't be a key of the cache."""
+	script = (
+		"let made=0;function pccSummary({name},context){made++;return name+context.defaultCwd.value}"
+		+ patcher.SUMMARY_CACHE +
+		"let a={name:'A',input:{}},log=[],ask=(call,value)=>log.push([pccCachedSummary(call,{defaultCwd:{value}}),made]);"
+		"ask(a,'/x');ask(a,'/x');ask(a,'/y');a.input={};ask(a,'/y');ask({name:'B'},'/y');ask({name:'C'},'/y');"
+		"console.log(JSON.stringify(log))"
+	)
+	result = subprocess.run(["node", "-e", script], check=True, stdout=subprocess.PIPE, text=True)
+	assert json.loads(result.stdout) == [["A/x", 1], ["A/x", 1], ["A/y", 2], ["A/y", 3], ["B/y", 4], ["C/y", 5]]
+
+
+@needs_node
 def test_call_summary() -> None:
 	"""Each case is a tool's name, its input, the header that the webview
 	makes for the call (None: making it fails), and the expected summary."""
