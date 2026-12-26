@@ -73,4 +73,17 @@ Main-thread time of the patched webview in headless Chrome on xclank, 2026-12-25
 - Upstream reuses the drawn turns of finished work only outside Focus view (`He?Hn(X,tt):tt()`). The same for Focus view would save an estimated 1 or 2 ms per delta in the longest chats (all of the script time there is 2.6 ms, against 1.3 to 1.7 ms outside Focus view), and the folds make it hard to tell when a turn is unchanged, so it wasn't done.
 - Skipping the measuring in the component that collapses prompts (the patcher makes its maxHeight infinite) made no measurable difference when a chat was opened or its width changed, probably because the layout that it forces is needed right after anyway.
 - At 1,766 rows in Focus view, an idle chat costs nothing measurable, a busy one that receives nothing (only its spinner moves) 1% of a core, and typing in the input box 1.6 ms per character. Over 10 seconds of normal use, the 34 extension hosts used 0 to 0.3% of a core each, except one with 2.7%.
+- A Bash call with its result costs ten times as much as a text delta, 25 to 45 ms at 1,766 to 2,743 rows, because the chat is redrawn for each. Nothing of upstream's stands out in the profile: the chat component takes over a quarter, most of it to group all rows into turns and folds.
+- Of what `readSession` returns for a chat, 17 to 42% was signatures of thoughts without text, which the patcher now leaves out. The rest is mostly tool results and inputs, and then `message.usage` (5 to 13%), which wasn't touched.
 - Not done: `.turn_HASH{content-visibility:auto;contain-intrinsic-size:auto 600px}` took a change of width from 0.2 s to 0.06 s, and a text delta at 5,550 rows from 6 to 4 ms. But it logged "ResizeObserver loop completed with undelivered notifications", and it clips whatever overflows a turn. Whether that hits stamps, buttons or dots, and what it does to scrolling, wasn't looked at.
+
+## Where the memory goes (2.1.357)
+
+Measured on 2026-12-26, on xclank with 36 windows connected, by adding up PSS and SwapPss in `/proc/PID/smaps_rollup`.
+
+- Pylance: 21 GB in 36 servers, nearly all of it swapped out. In most windows, another extension started it, not a Python file (`activationEvent: 'api'` in `remoteexthost.log`).
+- Extension hosts: 18 GB in 36, about half of it swapped out. Even one with a single chat has about 460 MB. In a node process with a stand-in for `vscode`, loading only Copilot Chat's bundle (19 MB of JS, built into VS Code) takes 245 MB, Claude Code's 56 MB, Pylance's client 45 MB, and each of nine others less than 25 MB.
+- `claude` processes: 4 GB in 92, about 45 MB each.
+- A chat's renderer in headless Chrome has 50 to 60 MB (anonymous memory) with stock code, whatever the session. With the patcher, a session with compactions has 85 to 117 MB, because the chat loads up to `CHAT_ROWS` rows when it is opened. That also makes opening it take five to six times as much main-thread time (two sessions, on a busy machine). Outside Focus view, 1,766 rows take 207 MB, of which `display:none` on the root gives back half.
+- Every chat tab that has been shown since the window was loaded keeps its page (`retainContextWhenHidden`), so its memory stays in use on the client.
+- Preloading `monaco.js` doesn't cost measurable memory if the chat doesn't show a diff.
