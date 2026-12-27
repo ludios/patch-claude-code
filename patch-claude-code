@@ -19,7 +19,8 @@ What changes for the user:
   it.
 - Replies, inline code and tables are restyled for easier reading. Answers to /btw questions and
   bookmarked replies look like the replies in the chat.
-- The user's prompts stand out, are shown in full, and scroll away with their turns.
+- The user's prompts stand out, are shown in full, and scroll away with their turns. /btw questions
+  look like them.
 - A long chat keeps four times as many rows as upstream's. A reopened one loads messages from before
   a compaction by itself until it has about 2,400 rows, and a click on "Show older messages" loads
   about 800 more.
@@ -479,23 +480,34 @@ def replies() -> Feature:
 	}
 
 
+# CSS declarations for the colors of the bubble around the user's own words. BUBBLE is upstream's
+# background, the input box's, with 10% of the text color mixed in. DARK_BUBBLE is near-white text on
+# blue. It is for .vscode-dark, which VS Code doesn't set in high-contrast themes.
+BUBBLE      = "background-color: color-mix(in srgb, var(--app-input-background), var(--app-primary-foreground) 10%)"
+DARK_BUBBLE = "background-color: #506195; color: hsla(0, 0%, 100%, .8)"
+
+
 def prompts() -> Feature:
-	"""Make the user's prompts stand out, show them in full, and let them scroll away."""
+	"""Make the user's prompts and /btw questions stand out, and show prompts in full and let them
+	scroll away."""
 	return {
 		"webview/index.css": [
-			# Make the user's prompts easy to spot among the replies. Upstream gives them the input
-			# box's background.
-			#
-			# Dark themes get near-white text on blue. Other themes, including the high-contrast
-			# ones, which VS Code doesn't mark as .vscode-dark, get upstream's background with 10%
-			# of the text color mixed in.
+			# Make the user's prompts easy to spot among the replies.
 			add_rules(
 				after=".userMessage_HASH{...background-color:var(--app-input-background)...}",
 				css="""
-					.userMessage_HASH {
-						background-color: color-mix(in srgb, var(--app-input-background), var(--app-primary-foreground) 10%);
-					}
-					.vscode-dark .userMessage_HASH { background-color: #506195; color: hsla(0, 0%, 100%, .8) }
+					.userMessage_HASH { $BUBBLE }
+					.vscode-dark .userMessage_HASH { $DARK_BUBBLE }
+				""",
+			),
+
+			# Make the questions in the "Side question" panel, which /btw opens, look like prompts.
+			# The panel is outside the element that sets the chat's line height.
+			add_rules(
+				after=".question_HASH{...background-color:var(--app-input-background)...}",
+				css="""
+					.question_HASH { $BUBBLE; line-height: 1.5 }
+					.vscode-dark .question_HASH { $DARK_BUBBLE }
 				""",
 			),
 		],

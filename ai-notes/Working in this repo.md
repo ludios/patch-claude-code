@@ -4,7 +4,7 @@
 - Run the tests with `uv run --with pytest --with hypothesis pytest -q`. They cover the patcher's machinery, not its patterns against real bundles.
 - `~/bin/fix-vscode-server` runs it (through the `~/bin/patch-claude-code` symlink) after extension updates.
 - The design goal for the chat: no text rendered smaller than normal, both monospace (editor.fontSize) and chat-font text. Each extension release tends to add components with hardcoded `.85em`/`.9em` sizes.
-- The user tunes the dark-theme colors of the prompt bubbles by hand; expect more tweaks to that rule.
+- The user tunes the dark-theme colors of the bubbles around prompts and `/btw` questions by hand; expect more tweaks to `DARK_BUBBLE`.
 - The comments in `patch-claude-code` were rewritten on 2026-12-24, because the user found them wild: each review had added another qualification to them. Keep them calm:
   - The first sentence of a comment on a pattern is an imperative that says what the user gets. A comment on a constant says what the constant is. After the first sentence come only the things that somebody would get wrong when an update breaks the pattern, in short paragraphs or a list. Don't use labels such as "Details:", which invite more qualifications.
   - When a comment needs another qualification, rewrite the paragraph that needs it, or leave the fact to the commit message or ai-notes.
