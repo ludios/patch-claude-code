@@ -20,7 +20,7 @@ What changes for the user:
 - Replies, inline code and tables are restyled for easier reading. Answers to /btw questions and
   bookmarked replies look like the replies in the chat.
 - The user's prompts stand out, are shown in full, and scroll away with their turns. /btw questions
-  look like them.
+  have the same colors and line height.
 - A long chat keeps four times as many rows as upstream's. A reopened one loads messages from before
   a compaction by itself until it has about 2,400 rows, and a click on "Show older messages" loads
   about 800 more.
@@ -481,8 +481,9 @@ def replies() -> Feature:
 
 
 # CSS declarations for the colors of the bubble around the user's own words. BUBBLE is upstream's
-# background, the input box's, with 10% of the text color mixed in. DARK_BUBBLE is near-white text on
-# blue. It is for .vscode-dark, which VS Code doesn't set in high-contrast themes.
+# background, the input box's, with 10% of the theme's text color mixed in. DARK_BUBBLE is
+# near-white text on blue. It is for .vscode-dark, which VS Code doesn't set in high-contrast
+# themes.
 BUBBLE      = "background-color: color-mix(in srgb, var(--app-input-background), var(--app-primary-foreground) 10%)"
 DARK_BUBBLE = "background-color: #506195; color: hsla(0, 0%, 100%, .8)"
 
@@ -501,8 +502,11 @@ def prompts() -> Feature:
 				""",
 			),
 
-			# Make the questions in the "Side question" panel, which /btw opens, look like prompts.
-			# The panel is outside the element that sets the chat's line height.
+			# Give the questions in the "Side question" panel, which /btw opens, the colors and line
+			# height of prompts. The panel is outside the element that sets the chat's line height.
+			#
+			# Other parts of the webview have a class named question too, but without this
+			# background-color.
 			add_rules(
 				after=".question_HASH{...background-color:var(--app-input-background)...}",
 				css="""
