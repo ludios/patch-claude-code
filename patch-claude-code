@@ -20,7 +20,7 @@ What changes for the user:
 - Replies, inline code and tables are restyled for easier reading. Answers to /btw questions and
   bookmarked replies look like the replies in the chat.
 - The user's prompts stand out, are shown in full, and scroll away with their turns. /btw questions
-  have the same colors and line height.
+  look like them.
 - A long chat keeps four times as many rows as upstream's. A reopened one loads messages from before
   a compaction by itself until it has about 2,400 rows, and a click on "Show older messages" loads
   about 800 more.
@@ -502,15 +502,16 @@ def prompts() -> Feature:
 				""",
 			),
 
-			# Give the questions in the "Side question" panel, which /btw opens, the colors and line
-			# height of prompts. The panel is outside the element that sets the chat's line height.
+			# Make the questions in the "Side question" panel, which /btw opens, look like prompts:
+			# with the same colors and line height, and as wide as the panel allows. The panel is
+			# outside the element that sets the chat's line height.
 			#
 			# Other parts of the webview have a class named question too, but without this
 			# background-color.
 			add_rules(
 				after=".question_HASH{...background-color:var(--app-input-background)...}",
 				css="""
-					.question_HASH { $BUBBLE; line-height: 1.5 }
+					.question_HASH { $BUBBLE; line-height: 1.5; align-self: stretch }
 					.vscode-dark .question_HASH { $DARK_BUBBLE }
 				""",
 			),
