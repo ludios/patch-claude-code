@@ -515,6 +515,11 @@ def prompts() -> Feature:
 					.vscode-dark .question_HASH { $DARK_BUBBLE }
 				""",
 			),
+
+			# Put as much space around these questions as the chat has around prompts: 14px above the
+			# first one, 22px above the others, 24px below each, and 20px at the sides.
+			add_rules(after=".thread_HASH{...gap:12px;padding:8px}", css=".thread_HASH { gap: 22px; padding: 14px 20px }"),
+			add_rules(after=".exchange_HASH{...gap:4px}",            css=".exchange_HASH { gap: 24px }"),
 		],
 		"webview/index.js": [
 			# Let each prompt scroll away with its turn, instead of staying pinned to the top of the
