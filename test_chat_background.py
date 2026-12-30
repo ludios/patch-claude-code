@@ -1,0 +1,131 @@
+"""Tests for chat-background.js, with the real diamond-maker.js. A test starts
+node with a temporary home directory and runs the script there with a stand-in
+for the VS Code API, as a window does when it opens a folder."""
+
+import json
+import re
+import shutil
+import subprocess
+from pathlib import Path
+from urllib.parse import quote
+
+import pytest
+
+SCRIPT        = Path(__file__).resolve().with_name("chat-background.js")
+DIAMOND_MAKER = SCRIPT.with_name("diamond-maker.js")
+
+HARNESS = """
+const fs = require("fs");
+const [script, maker, specJson] = process.argv.slice(1);
+const {folder, steps} = JSON.parse(specJson);
+
+const warnings = [];
+const vscode = {
+	workspace: {workspaceFolders: folder ? [{uri: {fsPath: folder}}] : undefined},
+	window: {showWarningMessage: (message) => warnings.push(message)},
+};
+const pccDiamondMaker = new Function(`${fs.readFileSync(maker, "utf8")}; return pccDiamondMaker;`)();
+const pccBackground = eval(fs.readFileSync(script, "utf8"))(vscode, pccDiamondMaker);
+
+// Each chat has the values of --pcc-background that its page got, in order. The first is in the HTML.
+const chats = [];
+const actions = {
+	open() {
+		const chat = {values: []};
+		chats.push(chat);
+		const webview = {
+			postMessage: ({type, value}) => chat.values.push(type === "pcc-background" ? value : type),
+			onDidReceiveMessage: (listener) => chat.receive = listener,
+		};
+		chat.values.push(pccBackground.attach(webview, (listener) => chat.dispose = listener));
+	},
+	newbg: () => pccBackground.renew(),
+	close: (index) => chats[index].dispose(),
+	init: (index) => chats[index].receive({type: "request", request: {type: "init"}}),
+	other: (index) => chats[index].receive({type: "io_message"}),
+	write: (file, content) => fs.writeFileSync(file, content),
+};
+for (const [action, ...args] of steps)
+	actions[action](...args);
+process.stdout.write(JSON.stringify({chats: chats.map(({values}) => values), warnings}));
+"""
+
+
+def file_of(home: Path, folder: str) -> Path:
+	"""Return the path of the file with the backgrounds of `folder`."""
+	return home / ".claude" / "chat-backgrounds" / quote(folder, safe="!~*'()")
+
+
+def run_window(home: Path, folder: str | None, *steps: tuple[object, ...]) -> tuple[list[list[str]], list[str]]:
+	"""Do `steps` in a window on `folder`. Each has the name of one of the
+	harness's `actions` and the arguments. Return the values that each chat's
+	page got, and the warnings that the user saw."""
+	node = shutil.which("node")
+	if not node:
+		pytest.skip("no node to run chat-background.js in")
+	spec = {"folder": folder, "steps": steps}
+	run = subprocess.run([node, "-e", HARNESS, "--", str(SCRIPT), str(DIAMOND_MAKER), json.dumps(spec)],
+	                     env={"HOME": str(home)}, check=True, capture_output=True, text=True, timeout=30)
+	result = json.loads(run.stdout)
+	return result["chats"], result["warnings"]
+
+
+def test_a_project_keeps_its_background(tmp_path: Path) -> None:
+	"""All chats of a folder have the same one, also in a window that is opened later."""
+	[[first], [second]], warnings = run_window(tmp_path, "/w/a b", ("open",), ("open",))
+	assert re.fullmatch(r'url\("data:image/svg\+xml,[^"]+"\) left bottom / [\d.]+px [\d.]+px', first)
+	assert second == first
+	assert warnings == []
+	assert len(file_of(tmp_path, "/w/a b").read_text().splitlines()) == 1
+	assert run_window(tmp_path, "/w/a b", ("open",)) == ([[first]], [])
+
+
+def test_projects_have_different_backgrounds(tmp_path: Path) -> None:
+	values = {run_window(tmp_path, folder, ("open",))[0][0][0] for folder in ("/w", "/w/a", "/w/b", None)}
+	assert len(values) == 4
+	assert {path.name for path in file_of(tmp_path, "/w").parent.iterdir()} == {
+		"%2Fw", "%2Fw%2Fa", "%2Fw%2Fb", quote(str(tmp_path), safe=""),
+	}
+
+
+def test_newbg_changes_all_open_chats(tmp_path: Path) -> None:
+	"""The earlier backgrounds stay in the file."""
+	chats, _ = run_window(tmp_path, "/w", ("open",), ("open",), ("open",), ("close", 2), ("newbg",), ("newbg",))
+	[one, two, closed] = chats
+	assert len(set(one)) == 3
+	assert two == one
+	assert closed == one[:1]
+	assert len(file_of(tmp_path, "/w").read_text().splitlines()) == 3
+
+
+def test_a_page_that_loads_again_gets_the_current_background(tmp_path: Path) -> None:
+	[one, two], _ = run_window(tmp_path, "/w", ("open",), ("newbg",), ("open",), ("init", 0), ("other", 0))
+	assert one == [one[0], *two, *two]
+
+
+def test_the_last_line_counts(tmp_path: Path) -> None:
+	"""The user can delete or add lines. An empty file is as good as none."""
+	file = file_of(tmp_path, "/w")
+	[[first]], _ = run_window(tmp_path, "/w", ("open",))
+	line = file.read_text()
+	[[_, second]], _ = run_window(tmp_path, "/w", ("open",), ("newbg",))
+	assert second != first
+	chats, warnings = run_window(
+		tmp_path, "/w",
+		("write", str(file), line), ("open",),
+		("write", str(file), "s=50\n\n" + line.strip()), ("open",),
+		("write", str(file), ""), ("open",),
+	)
+	assert chats[:2] == [[first], [first]]
+	assert chats[2] != [first]
+	assert file.read_text().count("\n") == 1
+	assert warnings == []
+
+
+def test_a_problem_with_the_files_is_shown(tmp_path: Path) -> None:
+	"""The chat still opens, with upstream's plain background."""
+	(tmp_path / ".claude").mkdir()
+	(tmp_path / ".claude" / "chat-backgrounds").write_text("not a directory")
+	chats, [warning] = run_window(tmp_path, "/w", ("open",))
+	assert chats == [["initial"]]
+	assert str(file_of(tmp_path, "/w")) in warning

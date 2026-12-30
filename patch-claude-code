@@ -2,8 +2,8 @@
 """Patch the installed Claude Code VS Code extension.
 
 Run this after every update of the extension, then reload the VS Code window. It needs node on the
-PATH, on NixOS also patchelf, and claude-account.js, copy-as-markdown.js and commit-links.js in its
-own directory.
+PATH, on NixOS also patchelf, and chat-background.js, claude-account.js, commit-links.js,
+copy-as-markdown.js and diamond-maker.js in its own directory.
 
 Usage: patch-claude-code [--undo]
 
@@ -24,6 +24,8 @@ What changes for the user:
 - A long chat keeps four times as many rows as upstream's. A reopened one loads messages from before
   a compaction by itself until it has about 2,400 rows, and a click on "Show older messages" loads
   about 800 more.
+- In dark themes, the chats of each folder have a random tiled background of their own, and /newbg
+  gives the folder another one. chat-background.js describes the files with the choices.
 - A reply's timestamp and buttons don't add space around it. The dots beside the chat's rows are
   level with the text. Scrollbars look like VS Code's.
 - Bash and PowerShell commands wrap, and clipped plain-text input or output says how many lines are
@@ -759,6 +761,112 @@ def scrollbars() -> Feature:
 					}
 				""",
 			),
+		],
+	}
+
+
+# A JS function expression that gives the chats of the window's folder their background.
+# extension.js gets it, along with a call to it.
+CHAT_BACKGROUND = Path(__file__).resolve().with_name("chat-background.js")
+
+# JS that declares pccDiamondMaker, which CHAT_BACKGROUND makes the backgrounds with.
+# build-diamond-maker.mjs makes this file.
+DIAMOND_MAKER = CHAT_BACKGROUND.with_name("diamond-maker.js")
+
+# The address that the webview asks the extension to open when the user wants a new background.
+NEW_BACKGROUND = "pcc:new-background"
+
+
+def chat_background() -> Feature:
+	"""Show a random tiled background, which each folder has its own of, behind the chats in dark
+	themes, and add the command /newbg, which gives the folder another one."""
+	script = CHAT_BACKGROUND.read_text(encoding="utf-8")
+	maker  = DIAMOND_MAKER.read_text(encoding="utf-8")
+	url    = js_literal(NEW_BACKGROUND)
+	return {
+		"webview/index.css": [
+			# Show the background, --pcc-background, behind the whole page of a chat. The patterns
+			# are for light text, so light and high-contrast themes keep their plain background.
+			#
+			# The root has the background, and stays where it is while the chat scrolls. What lies on
+			# the root and had the same color as it is now transparent. With #root, these rules also
+			# win over upstream's for full-editor tabs.
+			#
+			# At the chat's bottom edge, upstream fades the chat to that color. Now the same tiles
+			# fade in over the chat. They start at the bottom left of both elements, so they coincide.
+			#
+			# If --pcc-background isn't set, everything looks as upstream has it.
+			[
+				add_rules(
+					after=".root_HASH{...--app-root-background:var(--app-primary-background)...}",
+					css=".vscode-dark #root .root_HASH { background: var(--pcc-background, var(--app-root-background)) }",
+				),
+				add_rules(
+					after=".header_HASH{...background-color:var(--app-header-background)...}",
+					css=".vscode-dark #root .header_HASH { background: none }",
+				),
+				add_rules(
+					after=".messagesContainer_HASH{...background-color:var(--app-primary-background)...}",
+					css=".vscode-dark #root .messagesContainer_HASH { background: none }",
+				),
+
+				# This is the "Side question" panel, which /btw opens, and the Bookmarks panel.
+				add_rules(
+					after=".panel_HASH{...border-left:1px solid var(--app-widget-border);background:var(--app-primary-background)...}",
+					css=".vscode-dark #root .panel_HASH { background: none }",
+				),
+				add_rules(
+					after=".messageGradient_HASH{...}",
+					css="""
+						.vscode-dark #root .messageGradient_HASH {
+							background: var(--pcc-background, var(--app-root-background));
+							mask-image: linear-gradient(transparent, black);
+						}
+					""",
+				),
+
+				# This covers the chat while its messages are loaded.
+				add_rules(
+					after=".loadingState_HASH{...position:absolute;background:var(--app-primary-background)...}",
+					css=".vscode-dark #root .loadingState_HASH { background: var(--pcc-background, var(--app-root-background)) }",
+				),
+			],
+		],
+		"webview/index.js": [
+			# Add /newbg, which gives the window's folder a new background.
+			[
+				# Offer it in the menu that "/" opens, above /btw. The extension gets the request as an
+				# address to open.
+				Pattern(r'(?=(ID)\.commandRegistry\.registerAction\(\{id:ID\.btw,label:"/btw",)',
+				        r'\1.commandRegistry.registerAction({id:"pcc-new-background",label:"/newbg",'
+				        r'description:"Give this project a new random background"},"Slash Commands",'
+				        r"()=>\1.openURL(" + url + ")),"),
+
+				# Run it when the user sends it as a prompt. Upstream has a list of the commands that
+				# the webview handles by itself, also while Claude works. The answer "dialog" runs the
+				# command of the menu that has the ID.
+				Pattern(r'(?=\{names:\["btw"\],)',
+				        '{names:["newbg"],argument:"bare",answer:()=>({kind:"dialog",id:"pcc-new-background"})},'),
+
+				# Show a new background when CHAT_BACKGROUND sends it.
+				Pattern(r"\Z",
+				        '\nwindow.addEventListener("message",({data})=>{if(data?.type==="pcc-background")'
+				        'document.documentElement.style.setProperty("--pcc-background",data.value)});\n'),
+			],
+		],
+		"extension.js": [
+			[
+				Pattern(r"\A", lambda _: f'{maker}const pccBackground=({script})(require("vscode"),pccDiamondMaker);\n'),
+
+				# Put the background in the HTML of each webview, so that a page starts with it.
+				Pattern((r"(getHtmlForWebview\(\{webview:(ID),onDidDispose:(ID)\}(?:(?!getHtmlForWebview\()[\s\S])*?"
+				         r'<style id="claude-font-configuration">\s*:root \{)'),
+				        r"\1--pcc-background: ${pccBackground.attach(\2,\3)};"),
+
+				# Give the folder a new background when the webview asks to open NEW_BACKGROUND.
+				Pattern(r"(async openURL\((ID)(?:,ID)*\)\{)",
+				        r"\1if(\2===" + url + ")return pccBackground.renew();"),
+			],
 		],
 	}
 
@@ -1815,6 +1923,7 @@ def patterns() -> dict[str, dict[str, Patterns]]:
 		"reply margins":    reply_margins(),
 		"dots":             dots(),
 		"scrollbars":       scrollbars(),
+		"chat background":  chat_background(),
 		"tool cells":       tool_cells(),
 		"fold rows":        fold_rows(),
 		"questions":        questions(),
