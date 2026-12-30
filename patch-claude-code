@@ -678,7 +678,7 @@ ROW_TIME = (
 )
 
 # The color of the vertical line between the times and the text.
-TIME_LINE = "color-mix(in srgb,var(--app-primary-foreground) 15%,transparent)"
+TIME_LINE = "color-mix(in srgb,var(--app-primary-foreground) 8%,transparent)"
 
 
 def irc_layout() -> Feature:

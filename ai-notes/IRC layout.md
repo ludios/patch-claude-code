@@ -4,6 +4,7 @@ On 2026-12-30, the user asked for the bullet beside each message to become an HH
 
 - Of three rendered versions, the user chose a prompt as a flat line across the chat in the blue of the old bubble, without nicks. The others were a nick column without a background (as in the screenshots, but it takes about 60px of width and repeats "Claude" on nearly every row) and neither of the two (prompts are hard to find when scrolling). These reasons are from the question that the user answered, not the user's own.
 - `/btw` questions follow the prompts, as the user had asked for earlier.
+- The vertical line first had 15% of the text color. The user asked for a fainter one the same day, so it has 8%.
 
 ## Facts (2.1.358, old look)
 
