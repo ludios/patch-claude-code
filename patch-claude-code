@@ -665,13 +665,13 @@ def reply_margins() -> Feature:
 
 # JS that declares pccTime, which irc_layout uses to give a row its time. It takes one of the
 # webview's messages, and returns React props that add the time as data-pcc-time, which index.css
-# shows. Without a message, it returns undefined.
+# shows. For undefined, it returns undefined, which adds nothing.
 #
 # createdAt is the time that the transcript has for the message. A message that is still being
 # written doesn't have it yet, so its row shows when the webview received the start of it.
 #
-# The time zone is that of the machine that draws the VS Code window. The CLI's timeZone setting
-# isn't used.
+# The time zone is that of the machine that draws the VS Code window. Two settings that upstream's
+# timestamps and dates follow are ignored: the CLI's timeZone and claudeCode.showMessageTimestamps.
 ROW_TIME = (
 	"\nfunction pccTime(message){return message&&"
 	'{"data-pcc-time":new Date(message.createdAt??message.timestamp).toTimeString().slice(0,8)}}\n'
@@ -682,52 +682,56 @@ TIME_LINE = "color-mix(in srgb,var(--app-primary-foreground) 15%,transparent)"
 
 
 def irc_layout() -> Feature:
-	"""Lay the chat out like an IRC log: the time of each row, a vertical line, and the text. The time
-	has the color of the row's bullet, which it replaces. Prompts are lines instead of bubbles."""
+	"""Lay the chat out like an IRC log: times, a vertical line, and the text. A time replaces a
+	row's bullet, and has its color. Prompts are lines instead of bubbles."""
 	return {
 		"webview/index.css": [
-			# Put everything in the chat into a column at the right of the times, and draw the
-			# vertical line.
-			#
-			# --pcc-times is the distance from the left edge of the times to that of the text: 4.4em
-			# for a time in Inter Display, and 10px on each side of the line. --pcc-side is the
-			# space at the sides of the chat.
-			#
-			# The line is a background that scrolls with the chat's content, so it also continues
-			# beside what isn't a row, such as a date.
-			#
-			# In the Agent map, a subagent's transcript has the class messagesContainer too, but not
-			# stickyMode. It doesn't have space at its sides.
-			add_rules(
-				after=".messagesContainer_HASH.stickyMode_HASH{...padding:0 20px 40px}",
-				css="""
-					.messagesContainer_HASH {
-						--pcc-times: calc(4.4em + 21px);
-						--pcc-side: 0px;
-						background-image: linear-gradient($TIME_LINE, $TIME_LINE);
-						background-origin: content-box;
-						background-position: -11px 0;
-						background-size: 1px 1px;
-						background-repeat: repeat-y;
-						background-attachment: local;
-					}
-					.messagesContainer_HASH.stickyMode_HASH { --pcc-side: 20px }
-					.messagesContainer_HASH.messagesContainer_HASH { padding-left: calc(var(--pcc-side) + var(--pcc-times)) }
-				""",
-			),
-
-			# Show each row's time in place of its bullet, on the row's first line of text, and in
-			# the color that the bullet has for the row's status.
-			#
-			# Upstream gives the bullets their colors as background-color. Those become the text
-			# color of the ::before element, which draws either the time or, in a row without a
-			# time, the bullet. Such rows are the to-do list in Focus view, "+N more agents", and a
-			# row that couldn't be drawn.
-			#
-			# The selector with data-pcc-time is doubled because it must win over upstream's rule
-			# for the bullets of fold rows, which comes later in the file.
+			# Lay the chat out in columns. These patterns are in one group because without the first
+			# one, the others would put the times on top of the text.
 			[
-				Pattern(r"(\.timelineMessage_[\w-]+(?:\.dot\w+)?:before\{[^}]*?)(?<![\w-])background-color:",
+				# Put everything in the chat into a column at the right of the times, and draw the
+				# vertical line.
+				#
+				# --pcc-times is the distance from the left edge of the times to that of the text:
+				# 4.4em for a time in Inter Display, and 10px on each side of the line. --pcc-side
+				# is the space at the sides of the chat.
+				#
+				# The line is a background that scrolls with the chat's content, so it also
+				# continues beside what isn't a row, such as a date.
+				#
+				# In the Agent map, a subagent's transcript has the class messagesContainer too, but
+				# not stickyMode. It doesn't have space at its sides.
+				add_rules(
+					after=".messagesContainer_HASH.stickyMode_HASH{...padding:0 20px 40px}",
+					css="""
+						.messagesContainer_HASH {
+							--pcc-times: calc(4.4em + 21px);
+							--pcc-side: 0px;
+							background-image: linear-gradient($TIME_LINE, $TIME_LINE);
+							background-origin: content-box;
+							background-position: -11px 0;
+							background-size: 1px 1px;
+							background-repeat: repeat-y;
+							background-attachment: local;
+						}
+						.messagesContainer_HASH.stickyMode_HASH { --pcc-side: 20px }
+						.messagesContainer_HASH.messagesContainer_HASH { padding-left: calc(var(--pcc-side) + var(--pcc-times)) }
+					""",
+				),
+
+				# Show each row's time in place of its bullet, on the row's first line of text, and
+				# in the color that the bullet has for the row's status.
+				#
+				# Upstream gives the bullets their colors as background-color. Those become the text
+				# color of the ::before element, which draws either the time or, in a row without a
+				# time, the bullet. Such rows are the to-do list in Focus view, "+N more agents",
+				# and a row that couldn't be drawn.
+				#
+				# The selector with data-pcc-time is doubled because it must win over upstream's
+				# rule for the bullets of fold rows, which comes later in the file.
+				Pattern(r"(\.timelineMessage_[\w-]+:before\{[^}]*?)(?<![\w-])background-color:",
+				        r"\1color:"),
+				Pattern(r"(\.timelineMessage_[\w-]+\.dot[\w-]+:before\{[^}]*?)(?<![\w-])background-color:",
 				        r"\1color:", sweep=True),
 				add_rules(
 					after=".timelineMessage_HASH:before{...}",
@@ -753,6 +757,39 @@ def irc_layout() -> Feature:
 						}
 					""",
 				),
+
+				# Leave out the line that some themes draw between the bullets.
+				add_rules(
+					instead_of='.timelineMessage_HASH:after{content:"";...}',
+					css=".timelineMessage_HASH:after { display: none }",
+				),
+
+				# Leave out upstream's timestamps in rows that have a time, and the space above a
+				# reply for them.
+				add_rules(
+					instead_of=".timelineMessage_HASH:has(>[data-message-stamp]){--message-padding-top:24px}",
+					css="""
+						.timelineMessage_HASH:not([data-pcc-time]):has(> [data-message-stamp]) { --message-padding-top: 24px }
+						[data-pcc-time] > [data-message-stamp] { display: none }
+					""",
+				),
+
+				# Show a prompt as a line across the whole chat, behind its time, instead of a
+				# bubble.
+				add_rules(
+					after=".stickyMode_HASH .userMessage_HASH{...}",
+					css="""
+						.userMessage_HASH.userMessage_HASH {
+							display: block;
+							max-width: none;
+							margin: 0 calc(-1 * var(--pcc-side)) 0 calc(-1 * (var(--pcc-side) + var(--pcc-times)));
+							border-width: 0;
+							border-radius: 0;
+							padding: 4px var(--pcc-side) 4px calc(var(--pcc-side) + var(--pcc-times));
+						}
+						.turnHeader_HASH[data-pcc-time][data-pcc-time]:before { top: 18px }
+					""",
+				),
 			],
 
 			# Keep the time of a running row readable. Upstream blinks the bullet by fading it out
@@ -760,41 +797,9 @@ def irc_layout() -> Feature:
 			Pattern(r"(@keyframes blink_[\w-]+\{0%,to\{opacity:1\}50%\{opacity:)0\}",
 			        r"\1.4}"),
 
-			# Leave out the line that some themes draw between the bullets.
-			add_rules(
-				instead_of='.timelineMessage_HASH:after{content:"";...}',
-				css=".timelineMessage_HASH:after { display: none }",
-			),
-
-			# Leave out upstream's timestamps in rows that have a time, and the space above a reply
-			# for them.
-			add_rules(
-				instead_of=".timelineMessage_HASH:has(>[data-message-stamp]){--message-padding-top:24px}",
-				css="""
-					.timelineMessage_HASH:not([data-pcc-time]):has(> [data-message-stamp]) { --message-padding-top: 24px }
-					[data-pcc-time] > [data-message-stamp] { display: none }
-				""",
-			),
-
-			# Show a prompt as a line across the whole chat, behind its time, instead of a bubble.
-			add_rules(
-				after=".stickyMode_HASH .userMessage_HASH{...}",
-				css="""
-					.userMessage_HASH.userMessage_HASH {
-						display: block;
-						max-width: none;
-						margin: 0 calc(-1 * var(--pcc-side)) 0 calc(-1 * (var(--pcc-side) + var(--pcc-times)));
-						border-width: 0;
-						border-radius: 0;
-						padding: 4px var(--pcc-side) 4px calc(var(--pcc-side) + var(--pcc-times));
-					}
-					.turnHeader_HASH[data-pcc-time][data-pcc-time]:before { top: 18px }
-				""",
-			),
-
 			# Align notices, such as "Background command ... completed", with the text of the other
-			# rows. One in a row with a time is also level with the time. Those that can be unfolded,
-			# such as a message from another agent, are <details> elements.
+			# rows. One in a row with a time is also level with the time. Those that can be
+			# unfolded, such as a message from another agent, are <details> elements.
 			add_rules(
 				after=".metaMessage_HASH{...padding:8px;...}",
 				css="""
@@ -804,9 +809,10 @@ def irc_layout() -> Feature:
 			),
 			add_rules(after=".compact_HASH{...padding:8px}", css=".compact_HASH { padding-inline: 0 }"),
 
-			# Align the note on a reply that waits for a mod with the text too. Upstream indents it as
-			# far as it indents a row's text.
-			add_rules(instead_of=".heldNoteAnchor_HASH[data-engine-held-note=row]{padding-left:30px}", css=""),
+			# Align the note on a reply that waits for a mod with the text too. Upstream indents it
+			# as far as it indents a row's text.
+			Pattern(r"\.heldNoteAnchor_[\w-]+\[data-engine-held-note=row\]\{padding-left:30px\}",
+			        ""),
 
 			# Align the text and chevron of a fold row with its time. Upstream moves them 1px down.
 			#
@@ -821,35 +827,35 @@ def irc_layout() -> Feature:
 			),
 		],
 		"webview/index.js": [
-			# Give the rows their times (see ROW_TIME).
-			[
-				Pattern(r"\Z", lambda _: ROW_TIME),
+			# Add pccTime (see ROW_TIME), by which the patterns below give the rows their times.
+			Pattern(r"\Z", ROW_TIME),
 
-				# Replies, thoughts and tool calls.
-				Pattern(r'"data-bookmark-uuid":(ID)\.uuid',
-				        r"...pccTime(\1),\g<0>"),
+			# Give replies, thoughts and tool calls their times.
+			Pattern(r'"data-bookmark-uuid":(ID)\.uuid',
+			        r"...pccTime(\1),\g<0>"),
 
-				# Prompts, and other messages with the role "user", such as an interruption.
-				Pattern((r"(message:(ID),sentMessage:ID=\2,context:(?:(?!function )[\s\S])*?)"
-				         r'(?="data-transcript-message":ID\?void 0:"",)'),
-				        r"\1...pccTime(\2),"),
+			# Give prompts their times, and other messages with the role "user", such as an
+			# interruption.
+			Pattern((r"(message:(ID),sentMessage:ID=\2,context:(?:(?!function )[\s\S])*?)"
+			         r'(?="data-transcript-message":ID\?void 0:"",)'),
+			        r"\1...pccTime(\2),"),
 
-				# Fold rows, which show the time of their first step, and the "Collapse" rows below
-				# unfolded steps, which show that of the last one. A fold can be without messages, for
-				# example if its only step is the to-do list, which has a row of its own.
-				Pattern((r"((?<=[{,])fold:(ID),isExpanded:ID,onToggleExpanded:(?:(?!function )[\s\S])*?)"
-				         r'(?="data-testid":"focus-fold-row")'),
-				        r"\1...pccTime(\2.messages[0]?.msg),"),
-				Pattern((r"(fold:(ID),onCollapse:(?:(?!function )[\s\S])*?)"
-				         r'(?="data-testid":"focus-fold-end-row")'),
-				        r"\1...pccTime(\2.messages.at(-1)?.msg),"),
+			# Give a fold row the time of its first message, and the "Collapse" row below unfolded
+			# steps the time of the last one, which can be the result of the last tool call. A fold
+			# can be without messages, for example if its only step is the to-do list, which has a
+			# row of its own.
+			Pattern((r"((?<=[{,])fold:(ID),isExpanded:ID,onToggleExpanded:(?:(?!function )[\s\S])*?)"
+			         r'(?="data-testid":"focus-fold-row")'),
+			        r"\1...pccTime(\2.messages[0]?.msg),"),
+			Pattern((r"(fold:(ID),onCollapse:(?:(?!function )[\s\S])*?)"
+			         r'(?="data-testid":"focus-fold-end-row")'),
+			        r"\1...pccTime(\2.messages.at(-1)?.msg),"),
 
-				# Running subagents, which show when they started. A mod can draw such a row, so
-				# there are two places that make it.
-				Pattern((r"(\{task:(ID),view:ID\}\)\{(?:(?!function )[\s\S])*?)"
-				         r'("data-testid":"focus-subagent-row",(?:(?!function )[\s\S])*?)(?="data-testid":"focus-subagent-row")'),
-				        r"\1...pccTime({timestamp:\2.startTime}),\3...pccTime({timestamp:\2.startTime}),"),
-			],
+			# Give running subagents the time when they started. A mod can draw such a row, so there
+			# are two places that make it.
+			Pattern((r"(\{task:(ID),view:ID\}\)\{(?:(?!function )[\s\S])*?)"
+			         r'("data-testid":"focus-subagent-row",(?:(?!function )[\s\S])*?)(?="data-testid":"focus-subagent-row")'),
+			        r"\1...pccTime({timestamp:\2.startTime}),\3...pccTime({timestamp:\2.startTime}),"),
 		],
 	}
 
