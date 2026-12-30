@@ -710,7 +710,8 @@ def irc_layout() -> Feature:
 				#
 				# --pcc-times is the distance from the left edge of the times to that of the text:
 				# 4.4em for a time in Inter Display, and a gap of 20px. --pcc-side is the space at
-				# the sides of the chat.
+				# the sides of the chat. --pcc-indent is the distance from the left edge of the chat
+				# to that of the text.
 				#
 				# In the Agent map, a subagent's transcript has the class messagesContainer too, but
 				# not stickyMode. It doesn't have space at its sides.
@@ -720,10 +721,11 @@ def irc_layout() -> Feature:
 						.messagesContainer_HASH {
 							--pcc-times: calc(4.4em + 20px);
 							--pcc-side: 0px;
+							--pcc-indent: calc(var(--pcc-side) + var(--pcc-times));
 						}
 						.messagesContainer_HASH.stickyMode_HASH { --pcc-side: 20px }
-						.messagesContainer_HASH.messagesContainer_HASH { padding-left: calc(var(--pcc-side) + var(--pcc-times)) }
-						.dayLine_HASH { margin: 0 calc(-1 * var(--pcc-side)) 0 calc(-1 * (var(--pcc-side) + var(--pcc-times))) }
+						.messagesContainer_HASH.messagesContainer_HASH { padding-left: var(--pcc-indent) }
+						.dayLine_HASH { margin: 0 calc(-1 * var(--pcc-side)) 0 calc(-1 * var(--pcc-indent)) }
 					""",
 				),
 
@@ -797,10 +799,10 @@ def irc_layout() -> Feature:
 						.userMessage_HASH.userMessage_HASH {
 							display: block;
 							max-width: none;
-							margin: 0 calc(-1 * var(--pcc-side)) 0 calc(-1 * (var(--pcc-side) + var(--pcc-times)));
+							margin: 0 calc(-1 * var(--pcc-side)) 0 calc(-1 * var(--pcc-indent));
 							border-width: 0;
 							border-radius: 0;
-							padding: 4px var(--pcc-side) 4px calc(var(--pcc-side) + var(--pcc-times));
+							padding: 4px var(--pcc-side) 4px var(--pcc-indent);
 						}
 						.message_HASH[data-pcc-time]:has(.userMessage_HASH):before { top: calc(var(--message-padding-top, 8px) + 4px) }
 						.message_HASH[data-pcc-time].turnHeader_HASH:before { top: 18px }
