@@ -27,10 +27,10 @@ What changes for the user:
 - In dark themes, the chats of each folder have a random tiled background of their own. /bg-new
   gives the folder another one, and /bg-undo goes back to the one before. chat-background.js
   describes the files with the history.
-- The chat looks like an IRC log: times at the left, and all of the text in one column beside them.
-  A row's time has the color that its bullet had, such as green for a tool call that succeeded. Each
-  prompt is a line across the chat instead of a bubble. In dark themes, the line brightens the tiles
-  behind it.
+- The chat looks like an IRC log: times at the left, and the text in a column beside them. A row's
+  time has the color that its bullet had, such as green for a tool call that succeeded. Each prompt
+  is a line across the chat instead of a bubble. In dark themes, the line brightens the tiles behind
+  it. The wavy lines with a date go across the chat too.
 - A reply's buttons don't add space around it. Scrollbars look like VS Code's.
 - Bash and PowerShell commands wrap, and clipped plain-text input or output says how many lines are
   hidden.
@@ -699,7 +699,8 @@ ROW_TIME = (
 
 def irc_layout() -> Feature:
 	"""Lay the chat out like an IRC log: a column of times, and one with the text. A time replaces a
-	row's bullet, and has its color. Prompts are lines instead of bubbles."""
+	row's bullet, and has its color. Prompts are lines instead of bubbles. They and the dates go
+	across the whole chat."""
 	return {
 		"webview/index.css": [
 			# Lay the chat out in columns. These patterns are in one group because without the first
