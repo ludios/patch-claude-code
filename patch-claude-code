@@ -32,8 +32,8 @@ What changes for the user:
   is a line across the chat instead of a bubble. In dark themes, the line brightens the tiles behind
   it. The wavy lines with a date go across the chat too.
 - A reply's buttons don't add space around it. Scrollbars look like VS Code's.
-- Bash and PowerShell commands wrap, and clipped plain-text input or output says how many lines are
-  hidden.
+- Tool input and output is spaced like text in mintty. Bash and PowerShell commands wrap, and clipped
+  plain-text input or output says how many lines are hidden.
 - A fold row lists as many of its latest tool calls as fit on its line, and is dimmer than the
   replies.
 - The text of a pending AskUserQuestion prompt can be selected.
@@ -1112,14 +1112,36 @@ def tool_cells() -> Feature:
 			# draws both, and still clips the height of the cell.
 			add_rules(after=".inputRow_HASH{...}", css=".inputRow_HASH pre { white-space: pre-wrap }"),
 
+			# Space the monospace text in the IN and OUT cells of tool calls like mintty at a display
+			# scale of 175%, where each character of PragmataPro Mono at 9pt (12px, or 21 device
+			# pixels) takes 11x23 device pixels.
+			#
+			# - The line height is the font's own, instead of 1.5. The <pre> gets it as a length, so
+			#   that a character from another font, such as an emoji, can't make its line taller.
+			# - A character is 10.5 device pixels wide, which mintty rounds up to 11. The difference
+			#   is 1/42 of the font size. Cells with box-drawing characters (data-drawing) don't get
+			#   it, because it would leave gaps in horizontal lines.
+			#
+			# A <pre> with a dir attribute has prose in the chat font, so its cell is left alone.
+			#
+			# These rules come after upstream's rule for drawings, whose line height they replace.
+			add_rules(
+				after=".toolBodyRowContent_HASH:where([data-drawing]) pre{...}",
+				css="""
+					.toolBodyRowLabel_HASH, .toolBodyRowContent_HASH:has(> pre:not([dir]), > * > pre) {
+						font-family: var(--app-monospace-font-family);
+						font-size: $EDITOR_SIZE;
+						line-height: normal;
+						& pre { line-height: 1lh }
+						&:not([data-drawing]) { letter-spacing: calc(1em / 42) }
+					}
+				""",
+			),
+
 			# Show exactly 3 lines of a clipped tool cell, with the number of hidden lines below
 			# them, instead of a fade over a partly cut-off third line. This is only for cells that
 			# index.js marks as pccCounted and whose text is a single <pre>. Other cells keep the
 			# fade.
-			#
-			# At the chat's line height of 1.5, 3 lines are 4.5 times the editor's font size. In a
-			# cell with box-drawing characters (data-drawing), each line is 1px less than the cell's
-			# line height, so that the characters join.
 			#
 			# The bottom padding becomes a margin, because the top of a fourth line would show in
 			# padding.
@@ -1133,10 +1155,9 @@ def tool_cells() -> Feature:
 						> pre:only-child, > :only-child > pre:only-child
 					) {
 						mask-image: none;
-						max-height: calc(4.5 * $EDITOR_SIZE);
+						max-height: 3lh;
 						padding-bottom: 0;
 						margin-bottom: 4px;
-						&[data-drawing] { max-height: calc(3lh - 3px) }
 					}
 					[data-pcc-more]::after {
 						content: attr(data-pcc-more);
