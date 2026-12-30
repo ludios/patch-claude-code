@@ -20,7 +20,13 @@ window.harness = (() => {
 		const response = await answer.json();
 		window.postMessage({type: "from-extension", message: {type: "response", requestId: message.requestId, response}}, "*");
 	}
-	window.acquireVsCodeApi = () => ({getState: () => undefined, setState() {}, postMessage});
+
+	// What the webview has saved for its tab. Unlike in VS Code, a reload of the page loses it.
+	let state;
+	const setState = (value) => {
+		state = value;
+	};
+	window.acquireVsCodeApi = () => ({getState: () => state, setState, postMessage});
 
 	/** @returns {object | undefined} the session whose messages the page shows */
 	function session() {
