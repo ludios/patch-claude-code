@@ -17,13 +17,14 @@
 	const path = require("node:path");
 
 	const DIR = path.join(os.homedir(), ".claude", "chat-backgrounds");
-	const FILE = path.join(DIR, encodeURIComponent(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir()));
+	// The name of a file can have at most 255 characters on Linux.
+	const FILE = path.join(DIR, encodeURIComponent(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir()).slice(-255));
 
 	// diamond-maker's name for dark patterns that light text is easy to read on
 	const MOOD = "slate";
 
-	// How many random patterns to choose a new background from. With 16, the two
-	// most similar of 40 projects differ as much as two random patterns do.
+	// How many random patterns to choose a new background from. With only one,
+	// some of 40 projects would look almost the same.
 	const CANDIDATES = 16;
 
 	// The webviews that are open, each with a chat or a list of sessions
@@ -37,13 +38,21 @@
 		return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n").at(-1) : "";
 	}
 
+	/** @param {string} line  what to add at the end of the project's file */
+	function append(line) {
+		// A line that was added by hand may not end in a newline.
+		const start = fs.existsSync(FILE) && /[^\n]$/.test(fs.readFileSync(FILE, "utf8")) ? "\n" : "";
+		fs.appendFileSync(FILE, `${start}${line}\n`);
+	}
+
 	/**
 	 * Give the project a new background: of some random patterns, the one that is
 	 * the least like any project's current background, including its own.
 	 */
 	function draw() {
 		fs.mkdirSync(DIR, {recursive: true});
-		const taken = fs.readdirSync(DIR).map((name) => decode_pattern(lastLine(path.join(DIR, name))));
+		const files = fs.readdirSync(DIR, {withFileTypes: true}).filter((entry) => entry.isFile());
+		const taken = files.map(({name}) => decode_pattern(lastLine(path.join(DIR, name))));
 		let best;
 		let pattern = DEFAULT_PATTERN;
 		for (let i = 0; i < CANDIDATES; i++) {
@@ -52,37 +61,44 @@
 			if (!best || distance > best.distance)
 				best = {pattern, distance};
 		}
-		fs.appendFileSync(FILE, `${encode_pattern(best.pattern)}\n`);
+		append(encode_pattern(best.pattern));
 	}
 
 	/**
-	 * @param {boolean} [renew]  whether to replace the background that the
-	 *   project has
 	 * @returns {string} the project's background, as a value of the CSS property
-	 *   `background`. The tiles start at the bottom left. If there is a problem
-	 *   with the files, the value is "initial", and var() then uses its fallback.
+	 *   `background`. A project that doesn't have one gets one.
 	 */
-	function background(renew = false) {
+	function background() {
+		if (!lastLine(FILE))
+			draw();
+		const pattern = decode_pattern(lastLine(FILE));
+		const {width, height} = tile_size(pattern);
+		return `url("${svg_data_uri(tile_svg(pattern))}") left bottom / ${width}px ${height}px`;
+	}
+
+	/**
+	 * Do something that uses the files. If that fails, tell the user why.
+	 *
+	 * @param {Function} action
+	 * @returns {*} what `action` returned, or undefined if it failed
+	 */
+	function attempt(action) {
 		try {
-			if (renew || !lastLine(FILE))
-				draw();
-			const pattern = decode_pattern(lastLine(FILE));
-			const {width, height} = tile_size(pattern);
-			return `url("${svg_data_uri(tile_svg(pattern))}") left bottom / ${width}px ${height}px`;
+			return action();
 		} catch (error) {
-			vscode.window.showWarningMessage(`The chat doesn't have its own background, because of a problem with ${FILE}: ${error.message}`);
-			return "initial";
+			vscode.window.showWarningMessage(`There is a problem with the backgrounds of the chats: ${error.message}`);
+			return undefined;
 		}
 	}
 
 	/**
-	 * Have the pages of some webviews show a background. index.js has the
-	 * listener for this message.
+	 * Have the pages of some webviews show the project's background. index.js has
+	 * the listener for this message.
 	 *
 	 * @param {Iterable<object>} receivers  the webviews
-	 * @param {string} value  what background() returned
 	 */
-	function show(receivers, value) {
+	function show(receivers) {
+		const value = background();
 		for (const webview of receivers)
 			webview.postMessage({type: "pcc-background", value});
 	}
@@ -93,7 +109,8 @@
 		 *
 		 * @param {object} webview
 		 * @param {Function} onDidDispose  the event of the webview's panel or view
-		 * @returns {string} what background() returns, for the webview's HTML
+		 * @returns {string} what background() returns, for the webview's HTML. If
+		 *   that fails, "initial", with which var() uses its fallback.
 		 */
 		attach(webview, onDidDispose) {
 			webviews.add(webview);
@@ -102,14 +119,17 @@
 			// another window, and the background in it may be an old one by then.
 			webview.onDidReceiveMessage((message) => {
 				if (message?.request?.type === "init")
-					show([webview], background());
+					attempt(() => show([webview]));
 			});
-			return background();
+			return attempt(background) ?? "initial";
 		},
 
 		/** Give the project a new background, and show it in all of the window's chats. */
 		renew() {
-			show(webviews, background(true));
+			attempt(() => {
+				draw();
+				show(webviews);
+			});
 		},
 	};
 })

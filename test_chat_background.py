@@ -84,7 +84,7 @@ def test_projects_have_different_backgrounds(tmp_path: Path) -> None:
 	values = {run_window(tmp_path, folder, ("open",))[0][0][0] for folder in ("/w", "/w/a", "/w/b", None)}
 	assert len(values) == 4
 	assert {path.name for path in file_of(tmp_path, "/w").parent.iterdir()} == {
-		"%2Fw", "%2Fw%2Fa", "%2Fw%2Fb", quote(str(tmp_path), safe=""),
+		"%2Fw", "%2Fw%2Fa", "%2Fw%2Fb", file_of(tmp_path, str(tmp_path)).name,
 	}
 
 
@@ -122,10 +122,45 @@ def test_the_last_line_counts(tmp_path: Path) -> None:
 	assert warnings == []
 
 
+def test_a_line_without_a_newline_stays_a_line(tmp_path: Path) -> None:
+	"""Editors may leave out the newline at the end of the file."""
+	file = file_of(tmp_path, "/w")
+	run_window(tmp_path, "/w", ("open",))
+	file.write_text("s=50")
+	run_window(tmp_path, "/w", ("newbg",))
+	[by_hand, drawn] = file.read_text().splitlines()
+	assert by_hand == "s=50"
+	assert drawn.startswith("s=")
+
+
+def test_a_folder_with_a_long_path_has_a_background(tmp_path: Path) -> None:
+	"""The names of files in ~/.claude/chat-backgrounds/ can't be longer than 255 characters."""
+	folders = ["/w" * 150 + end for end in ("/a", "/b")]
+	[[one]], _ = run_window(tmp_path, folders[0], ("open",))
+	[[two]], _ = run_window(tmp_path, folders[1], ("open",))
+	assert one != two
+	assert run_window(tmp_path, folders[0], ("open",)) == ([[one]], [])
+
+
+def test_a_directory_among_the_files_is_ignored(tmp_path: Path) -> None:
+	(file_of(tmp_path, "/w").parent / "old").mkdir(parents=True)
+	[[value]], warnings = run_window(tmp_path, "/w", ("open",))
+	assert value.startswith("url(")
+	assert warnings == []
+
+
 def test_a_problem_with_the_files_is_shown(tmp_path: Path) -> None:
 	"""The chat still opens, with upstream's plain background."""
 	(tmp_path / ".claude").mkdir()
 	(tmp_path / ".claude" / "chat-backgrounds").write_text("not a directory")
 	chats, [warning] = run_window(tmp_path, "/w", ("open",))
 	assert chats == [["initial"]]
+	assert str(tmp_path / ".claude" / "chat-backgrounds") in warning
+
+
+def test_a_failed_newbg_leaves_the_chats_as_they_are(tmp_path: Path) -> None:
+	run_window(tmp_path, "/w", ("open",))
+	file_of(tmp_path, "/w").chmod(0o400)
+	[[value]], [warning] = run_window(tmp_path, "/w", ("open",), ("newbg",))
+	assert value.startswith("url(")
 	assert str(file_of(tmp_path, "/w")) in warning
