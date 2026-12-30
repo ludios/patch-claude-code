@@ -776,6 +776,10 @@ def irc_layout() -> Feature:
 
 				# Show a prompt as a line across the whole chat, behind its time, instead of a
 				# bubble.
+				#
+				# The line has 4px of padding above the text, so the time is 4px lower than in other
+				# rows. The row of a sent prompt, but not that of a queued one, has the class
+				# turnHeader, which sets a padding of 14px without --message-padding-top.
 				add_rules(
 					after=".stickyMode_HASH .userMessage_HASH{...}",
 					css="""
@@ -787,7 +791,8 @@ def irc_layout() -> Feature:
 							border-radius: 0;
 							padding: 4px var(--pcc-side) 4px calc(var(--pcc-side) + var(--pcc-times));
 						}
-						.turnHeader_HASH[data-pcc-time][data-pcc-time]:before { top: 18px }
+						.message_HASH[data-pcc-time]:has(.userMessage_HASH):before { top: calc(var(--message-padding-top, 8px) + 4px) }
+						.message_HASH[data-pcc-time].turnHeader_HASH:before { top: 18px }
 					""",
 				),
 			],
@@ -807,6 +812,7 @@ def irc_layout() -> Feature:
 					.userMessageContainer_HASH[data-pcc-time] > :is(.metaMessage_HASH, details) { margin: 0; padding: 0 }
 				""",
 			),
+			add_rules(after=".row_HASH{...margin:4px 0;padding:8px;font-style:italic}", css=".row_HASH { padding-inline: 0 }"),
 			add_rules(after=".compact_HASH{...padding:8px}", css=".compact_HASH { padding-inline: 0 }"),
 
 			# Align the note on a reply that waits for a mod with the text too. Upstream indents it
