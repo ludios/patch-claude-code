@@ -778,8 +778,8 @@ NEW_BACKGROUND = "pcc:new-background"
 
 
 def chat_background() -> Feature:
-	"""Show a random tiled background, which each folder has its own of, behind the chats in dark
-	themes, and add the command /newbg, which gives the folder another one."""
+	"""In dark themes, show a random tiled background behind the chats, a different one for each
+	folder. Add the command /newbg, which gives the folder another one."""
 	script = CHAT_BACKGROUND.read_text(encoding="utf-8")
 	maker  = DIAMOND_MAKER.read_text(encoding="utf-8")
 	url    = js_literal(NEW_BACKGROUND)
@@ -788,14 +788,16 @@ def chat_background() -> Feature:
 			# Show the background, --pcc-background, behind the whole page of a chat. The patterns
 			# are for light text, so light and high-contrast themes keep their plain background.
 			#
-			# The root has the background, and stays where it is while the chat scrolls. What lies on
-			# the root and had the same color as it is now transparent. With #root, these rules also
-			# win over upstream's for full-editor tabs.
+			# The root has the background, and stays where it is while the chat scrolls. What lies
+			# on the root and had the same color as it is now transparent. With #root, these rules
+			# also win over upstream's for full-editor tabs.
 			#
 			# At the chat's bottom edge, upstream fades the chat to that color. Now the same tiles
-			# fade in over the chat. They start at the bottom left of both elements, so they coincide.
+			# fade in over the chat. They start at the bottom left of both elements, so they
+			# coincide. But in a chat that is at most 500px wide, the side panel is below the chat,
+			# and the two elements end at different heights, so that chat doesn't fade.
 			#
-			# If --pcc-background isn't set, everything looks as upstream has it.
+			# If --pcc-background isn't set, the root has its plain color.
 			[
 				add_rules(
 					after=".root_HASH{...--app-root-background:var(--app-primary-background)...}",
@@ -810,7 +812,8 @@ def chat_background() -> Feature:
 					css=".vscode-dark #root .messagesContainer_HASH { background: none }",
 				),
 
-				# This is the "Side question" panel, which /btw opens, and the Bookmarks panel.
+				# Show it in the "Side question" panel, which /btw opens, and in the Bookmarks
+				# panel.
 				add_rules(
 					after=".panel_HASH{...border-left:1px solid var(--app-widget-border);background:var(--app-primary-background)...}",
 					css=".vscode-dark #root .panel_HASH { background: none }",
@@ -822,10 +825,13 @@ def chat_background() -> Feature:
 							background: var(--pcc-background, var(--app-root-background));
 							mask-image: linear-gradient(transparent, black);
 						}
+						@media (max-width: 500px) {
+							.vscode-dark #root .chatContainer_HASH:not(:last-child) .messageGradient_HASH { display: none }
+						}
 					""",
 				),
 
-				# This covers the chat while its messages are loaded.
+				# Show it on the cover that hides the chat while its messages are loaded.
 				add_rules(
 					after=".loadingState_HASH{...position:absolute;background:var(--app-primary-background)...}",
 					css=".vscode-dark #root .loadingState_HASH { background: var(--pcc-background, var(--app-root-background)) }",
@@ -835,16 +841,16 @@ def chat_background() -> Feature:
 		"webview/index.js": [
 			# Add /newbg, which gives the window's folder a new background.
 			[
-				# Offer it in the menu that "/" opens, above /btw. The extension gets the request as an
-				# address to open.
-				Pattern(r'(?=(ID)\.commandRegistry\.registerAction\(\{id:ID\.btw,label:"/btw",)',
+				# Offer it in the menu that "/" opens. The extension gets the request as an address
+				# to open.
+				Pattern(r'(?<![\w$])(?=(ID)\.commandRegistry\.registerAction\(\{id:ID\.btw,label:"/btw",)',
 				        r'\1.commandRegistry.registerAction({id:"pcc-new-background",label:"/newbg",'
 				        r'description:"Give this project a new random background"},"Slash Commands",'
 				        r"()=>\1.openURL(" + url + ")),"),
 
-				# Run it when the user sends it as a prompt. Upstream has a list of the commands that
-				# the webview handles by itself, also while Claude works. The answer "dialog" runs the
-				# command of the menu that has the ID.
+				# Run it when the user sends it as a prompt. Upstream has a list of the commands
+				# that the webview handles by itself, also while Claude works. The answer "dialog"
+				# runs the command of the menu that has the ID.
 				Pattern(r'(?=\{names:\["btw"\],)',
 				        '{names:["newbg"],argument:"bare",answer:()=>({kind:"dialog",id:"pcc-new-background"})},'),
 
