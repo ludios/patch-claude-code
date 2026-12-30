@@ -705,8 +705,7 @@ def irc_layout() -> Feature:
 			# Lay the chat out in columns. These patterns are in one group because without the first
 			# one, the others would put the times on top of the text.
 			[
-				# Put everything in the chat into a column at the right of the times, except the wavy
-				# lines with a date, which go across the whole chat.
+				# Put everything in the chat into a column at the right of the times.
 				#
 				# --pcc-times is the distance from the left edge of the times to that of the text:
 				# 4.4em for a time in Inter Display, and a gap of 20px. --pcc-side is the space at
@@ -725,7 +724,6 @@ def irc_layout() -> Feature:
 						}
 						.messagesContainer_HASH.stickyMode_HASH { --pcc-side: 20px }
 						.messagesContainer_HASH.messagesContainer_HASH { padding-left: var(--pcc-indent) }
-						.dayLine_HASH { margin: 0 calc(-1 * var(--pcc-side)) 0 calc(-1 * var(--pcc-indent)) }
 					""",
 				),
 
@@ -812,6 +810,13 @@ def irc_layout() -> Feature:
 					""",
 				),
 			],
+
+			# Let the wavy lines with a date go across the whole chat, like the prompts. The wavy
+			# "Switched to MODEL" lines don't have this class. They stay beside their time.
+			add_rules(
+				after=".vscode-high-contrast .messagesContainer_HASH.dimmed_HASH>.dayLine_HASH{opacity:1}",
+				css=".dayLine_HASH { margin-inline: calc(-1 * var(--pcc-indent)) calc(-1 * var(--pcc-side)) }",
+			),
 
 			# Keep the time of a running row readable. Upstream blinks the bullet by fading it out
 			# completely, once per second.
