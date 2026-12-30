@@ -32,8 +32,8 @@ What changes for the user:
   is a line across the chat instead of a bubble. In dark themes, the line brightens the tiles behind
   it. The wavy lines with a date go across the chat too.
 - A reply's buttons don't add space around it. Scrollbars look like VS Code's.
-- Tool input and output is spaced like text in mintty. Bash and PowerShell commands wrap, and clipped
-  plain-text input or output says how many lines are hidden.
+- Monospace tool input and output is spaced like text in mintty. Bash and PowerShell commands wrap,
+  and clipped plain-text input or output says how many lines are hidden.
 - A fold row lists as many of its latest tool calls as fit on its line, and is dimmer than the
   replies.
 - The text of a pending AskUserQuestion prompt can be selected.
@@ -1083,6 +1083,11 @@ def chat_background() -> Feature:
 # paint. The cleanup, which can run later, removes the attribute only if the cell has left the
 # document. Otherwise, the effect is about to run again for new children, and keeping the attribute
 # stops the count from blinking.
+#
+# pccCountLines also puts data-pcc-unspaced on a cell if space between its characters would do harm.
+# It would leave gaps in lines and bars, which are box-drawing and block characters. And it would
+# misalign columns with Chinese or Japanese characters or most emoji, because these are as wide as
+# two others in a terminal, but would get the space of one.
 LINE_COUNTER = (
 	"var pccPlaceOf=new WeakMap,pccLineObserver=new ResizeObserver((entries)=>{"
 	"let counts=new Map;"
@@ -1096,6 +1101,7 @@ LINE_COUNTER = (
 	"else delete row.dataset.pccMore});"
 	"function pccCountLines(cell){"
 	"let row=cell?.parentElement;if(!row)return;"
+	r'cell.toggleAttribute("data-pcc-unspaced",/[\u2500-\u259f\u2e80-\u{10ffff}]/u.test(cell.textContent));'
 	"let place={cell,row},parts=[cell,...cell.children];"
 	"for(let part of parts){pccPlaceOf.set(part,place);pccLineObserver.observe(part)}"
 	"return()=>{"
@@ -1105,69 +1111,82 @@ LINE_COUNTER = (
 
 
 def tool_cells() -> Feature:
-	"""Wrap commands, and say how many lines a clipped cell of a tool call hides."""
+	"""Space tool input and output like text in a terminal, wrap commands, and say how many lines a
+	clipped cell of a tool call hides."""
 	return {
 		"webview/index.css": [
 			# Wrap long commands in the IN row of Bash and PowerShell tool calls. Bash's renderer
 			# draws both, and still clips the height of the cell.
 			add_rules(after=".inputRow_HASH{...}", css=".inputRow_HASH pre { white-space: pre-wrap }"),
 
-			# Space the monospace text in the IN and OUT cells of tool calls like mintty at a display
-			# scale of 175%, where each character of PragmataPro Mono at 9pt (12px, or 21 device
-			# pixels) takes 11x23 device pixels.
-			#
-			# - The line height is the font's own, instead of 1.5. The <pre> gets it as a length, so
-			#   that a character from another font, such as an emoji, can't make its line taller.
-			# - A character is 10.5 device pixels wide, which mintty rounds up to 11. The difference
-			#   is 1/42 of the font size. Cells with box-drawing characters (data-drawing) don't get
-			#   it, because it would leave gaps in horizontal lines.
-			#
-			# A <pre> with a dir attribute has prose in the chat font, so its cell is left alone.
-			#
-			# These rules come after upstream's rule for drawings, whose line height they replace.
-			add_rules(
-				after=".toolBodyRowContent_HASH:where([data-drawing]) pre{...}",
-				css="""
-					.toolBodyRowLabel_HASH, .toolBodyRowContent_HASH:has(> pre:not([dir]), > * > pre) {
-						font-family: var(--app-monospace-font-family);
-						font-size: $EDITOR_SIZE;
-						line-height: normal;
-						& pre { line-height: 1lh }
-						&:not([data-drawing]) { letter-spacing: calc(1em / 42) }
-					}
-				""",
-			),
+			# The clip needs the line height of the spacing.
+			[
+				# Space the monospace text in the IN and OUT cells of tool calls like mintty.
+				#
+				# - The line height is the font's own, instead of 1.5. The <pre> gets it as a
+				#   length, so that a character from another font, such as an emoji, can't make its
+				#   line taller. In a cell that upstream marks as a drawing (data-drawing), lines
+				#   stay 1px closer than that, so that box-drawing characters join.
+				# - At a display scale of 175%, a character of PragmataPro Mono at 12px is 10.5
+				#   device pixels wide, but takes 11 in mintty, so it gets half a device pixel of
+				#   space. A cell that index.js marks with data-pcc-unspaced doesn't get it.
+				#
+				# This leaves out cells with prose, which is in the chat font, and their labels.
+				#
+				# The note below the output of a running command, which has the class meta, gets the
+				# size of the output. Upstream makes it smaller.
+				add_rules(
+					after=".toolBodyRowContent_HASH:where([data-drawing]) pre{...}",
+					css="""
+						.toolBodyRow_HASH:has(
+							> .toolBodyRowContent_HASH > pre, > .toolBodyRowContent_HASH > * > pre
+						):not(:has([class*=prose_])) > .toolBodyRowLabel_HASH,
+						.toolBodyRowContent_HASH:has(> pre, > * > pre):not(:has([class*=prose_])) {
+							font-family: var(--app-monospace-font-family);
+							font-size: $EDITOR_SIZE;
+							line-height: normal;
+							& pre { font-size: 1em; line-height: 1lh }
+							&[data-drawing] pre { line-height: calc(1lh - 1px) }
+							& > [class*=meta_] { font-size: 1em }
+							@media (resolution: 1.75dppx) {
+								&:not([data-drawing], [data-pcc-unspaced]) { letter-spacing: calc(.5px / 1.75) }
+							}
+						}
+					""",
+				),
 
-			# Show exactly 3 lines of a clipped tool cell, with the number of hidden lines below
-			# them, instead of a fade over a partly cut-off third line. This is only for cells that
-			# index.js marks as pccCounted and whose text is a single <pre>. Other cells keep the
-			# fade.
-			#
-			# The bottom padding becomes a margin, because the top of a fourth line would show in
-			# padding.
-			#
-			# The count is on the cell's parent. If that is a tool row, which is a grid, the count
-			# belongs in the second column.
-			add_rules(
-				after=".toolBodyRowContent_HASH:not(.toolBodyRowContent_disableClipping_HASH){...}",
-				css="""
-					.toolBodyRowContent_HASH.pccCounted:not(.toolBodyRowContent_disableClipping_HASH):has(
-						> pre:only-child, > :only-child > pre:only-child
-					) {
-						mask-image: none;
-						max-height: 3lh;
-						padding-bottom: 0;
-						margin-bottom: 4px;
-					}
-					[data-pcc-more]::after {
-						content: attr(data-pcc-more);
-						display: block;
-						grid-column: 2;
-						padding: 0 4px 4px;
-						color: var(--app-secondary-foreground);
-					}
-				""",
-			),
+				# Show exactly 3 lines of a clipped tool cell, with the number of hidden lines below
+				# them, instead of a fade over a partly cut-off third line. This is only for cells
+				# that index.js marks as pccCounted and whose text is a single <pre>. Other cells
+				# that upstream clips keep the fade.
+				#
+				# The bottom padding becomes a margin, because the top of a fourth line would show
+				# in padding.
+				#
+				# The count is on the cell's parent. If that is a tool row, which is a grid, the
+				# count belongs in the second column.
+				add_rules(
+					after=".toolBodyRowContent_HASH:not(.toolBodyRowContent_disableClipping_HASH){...}",
+					css="""
+						.toolBodyRowContent_HASH.pccCounted:not(.toolBodyRowContent_disableClipping_HASH):has(
+							> pre:only-child, > :only-child > pre:only-child
+						):not(:has([class*=prose_])) {
+							mask-image: none;
+							max-height: 3lh;
+							padding-bottom: 0;
+							margin-bottom: 4px;
+							&[data-drawing] { max-height: calc(3lh - 3px) }
+						}
+						[data-pcc-more]::after {
+							content: attr(data-pcc-more);
+							display: block;
+							grid-column: 2;
+							padding: 0 4px 4px;
+							color: var(--app-secondary-foreground);
+						}
+					""",
+				),
+			],
 		],
 		"webview/index.js": [
 			# Show how many lines a clipped IN or OUT cell of a tool call hides (see LINE_COUNTER).
@@ -1185,7 +1204,7 @@ def tool_cells() -> Feature:
 			         r"let (?P<cell_ref>ID)=ID\(null\),[^;]*;return )"
 			         r"(?P<use_effect>ID)(?P<until_class>\(\(\)=>\{let ID=(?P=cell_ref)\.current;.*?"
 			         r"\{ref:(?P=cell_ref),className:ID\.toolBodyRowContent)(?=,)"),
-			        LINE_COUNTER + r"\g<head>\g<use_effect>(()=>pccCountLines(\g<cell_ref>.current),[\g<children>]),"
+			        LINE_COUNTER.replace("\\", r"\\") + r"\g<head>\g<use_effect>(()=>pccCountLines(\g<cell_ref>.current),[\g<children>]),"
 			        r"\g<use_effect>\g<until_class>" + '+" pccCounted"'),
 		],
 	}
