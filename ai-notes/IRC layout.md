@@ -3,9 +3,9 @@
 On 2026-12-30, the user asked for the bullet beside each message to become an HH:MM:SS time in the color of its status, and for the prompt bubble to become "more IRC-style". They showed two IRC clients: time, right-aligned nick, vertical line, text, without backgrounds.
 
 - Of three rendered versions, the user chose a prompt as a flat line across the chat in the blue of the old bubble, without nicks. The others were a nick column without a background (as in the screenshots, but it takes about 60px of width and repeats "Claude" on nearly every row) and neither of the two (prompts are hard to find when scrolling). These reasons are from the question that the user answered, not the user's own.
-- Later that day, the user replaced the blue with a translucent white, which brightens the tiles. Of samples with an opacity from 8% to 44%, they chose 18%. White has the relative luminance of the old blue (`#506195`), averaged over a tile, at an opacity of 27% to 36%, depending on the background, with a median of 34% over 300 random ones. At 18%, the prompt's text has a WCAG contrast of 5.6:1 to 8.7:1 on the tiles of 300 random backgrounds; on the blue it had 4.5:1. The vertical line now shows through the prompts.
+- Later that day, the user replaced the blue with a translucent white, which brightens the tiles. Of samples with an opacity from 8% to 44%, they chose 18%. White has the relative luminance of the old blue (`#506195`), averaged over a tile, at an opacity of 27% to 36%, depending on the background, with a median of 34% over 300 random ones. At 18%, the prompt's text has a WCAG contrast of 5.6:1 to 8.7:1 on the tiles of 300 random backgrounds; on the blue it had 4.5:1.
 - `/btw` questions follow the prompts, as the user had asked for earlier.
-- The vertical line first had 15% of the text color. The user asked for a fainter one the same day, so it has 8%.
+- There was a vertical line between the times and the text, as in the user's screenshots. The same day, the user first asked for a fainter one, and then for its removal. The gap of 20px is what was left of the space around it.
 
 ## Facts (2.1.358, old look)
 

@@ -4,7 +4,7 @@ A script that patches the installed [Claude Code extension for VS Code](https://
 
 Reading:
 
-- A chat looks like an IRC log: `HH:MM:SS`, a vertical line, the text. The color of a time is that of the status, such as green for a tool call that succeeded.
+- A chat looks like an IRC log: a column of `HH:MM:SS` times, and the text beside it. The color of a time is that of the status, such as green for a tool call that succeeded.
 - Your prompts are easy to find: each is a line across the whole chat. In dark themes, the line brightens the tiles behind it. Prompts are shown in full, and don't stay pinned to the top.
 - In dark themes, each project has a random tiled background of its own, so that you can tell your windows apart. `/bg-new` picks another one, and `/bg-undo` goes back.
 - Code and tool output use your `editor.fontFamily` and `editor.fontSize`. Other text uses Inter Display, if it is installed on the computer that shows the VS Code window.

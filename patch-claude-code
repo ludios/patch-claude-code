@@ -27,10 +27,10 @@ What changes for the user:
 - In dark themes, the chats of each folder have a random tiled background of their own. /bg-new
   gives the folder another one, and /bg-undo goes back to the one before. chat-background.js
   describes the files with the history.
-- The chat looks like an IRC log: times at the left, then a vertical line, then all of the text in
-  one column. A row's time has the color that its bullet had, such as green for a tool call that
-  succeeded. Each prompt is a line across the chat instead of a bubble. In dark themes, the line
-  brightens the tiles behind it.
+- The chat looks like an IRC log: times at the left, and all of the text in one column beside them.
+  A row's time has the color that its bullet had, such as green for a tool call that succeeded. Each
+  prompt is a line across the chat instead of a bubble. In dark themes, the line brightens the tiles
+  behind it.
 - A reply's buttons don't add space around it. Scrollbars look like VS Code's.
 - Bash and PowerShell commands wrap, and clipped plain-text input or output says how many lines are
   hidden.
@@ -696,27 +696,20 @@ ROW_TIME = (
 	'{"data-pcc-time":new Date(message.createdAt??message.timestamp).toTimeString().slice(0,8)}}\n'
 )
 
-# The color of the vertical line between the times and the text.
-TIME_LINE = "color-mix(in srgb,var(--app-primary-foreground) 8%,transparent)"
-
 
 def irc_layout() -> Feature:
-	"""Lay the chat out like an IRC log: times, a vertical line, and the text. A time replaces a
+	"""Lay the chat out like an IRC log: a column of times, and one with the text. A time replaces a
 	row's bullet, and has its color. Prompts are lines instead of bubbles."""
 	return {
 		"webview/index.css": [
 			# Lay the chat out in columns. These patterns are in one group because without the first
 			# one, the others would put the times on top of the text.
 			[
-				# Put everything in the chat into a column at the right of the times, and draw the
-				# vertical line.
+				# Put everything in the chat into a column at the right of the times.
 				#
 				# --pcc-times is the distance from the left edge of the times to that of the text:
-				# 4.4em for a time in Inter Display, and 10px on each side of the line. --pcc-side
-				# is the space at the sides of the chat.
-				#
-				# The line is a background that scrolls with the chat's content, so it also
-				# continues beside what isn't a row, such as a date.
+				# 4.4em for a time in Inter Display, and a gap of 20px. --pcc-side is the space at
+				# the sides of the chat.
 				#
 				# In the Agent map, a subagent's transcript has the class messagesContainer too, but
 				# not stickyMode. It doesn't have space at its sides.
@@ -724,14 +717,8 @@ def irc_layout() -> Feature:
 					after=".messagesContainer_HASH.stickyMode_HASH{...padding:0 20px 40px}",
 					css="""
 						.messagesContainer_HASH {
-							--pcc-times: calc(4.4em + 21px);
+							--pcc-times: calc(4.4em + 20px);
 							--pcc-side: 0px;
-							background-image: linear-gradient($TIME_LINE, $TIME_LINE);
-							background-origin: content-box;
-							background-position: -11px 0;
-							background-size: 1px 1px;
-							background-repeat: repeat-y;
-							background-attachment: local;
 						}
 						.messagesContainer_HASH.stickyMode_HASH { --pcc-side: 20px }
 						.messagesContainer_HASH.messagesContainer_HASH { padding-left: calc(var(--pcc-side) + var(--pcc-times)) }
@@ -757,7 +744,7 @@ def irc_layout() -> Feature:
 					css="""
 						.timelineMessage_HASH { padding-left: 0 }
 						.timelineMessage_HASH:before {
-							left: -28px;
+							left: -27px;
 							top: calc(var(--message-padding-top, 8px) + .5lh - 3.5px);
 							background: currentColor;
 						}
