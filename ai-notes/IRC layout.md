@@ -19,4 +19,4 @@ On 2026-12-30, the user asked for the bullet beside each message to become an HH
 
 ## Checking
 
-`webview-harness/` shows all of this. Compare the top of each `[data-pcc-time]` row's `::before` with the row's first text in several saved sessions, with and without Focus view. Its page doesn't set `--vscode-descriptionForeground`, without which rows without a status have a time in the text's color.
+`webview-harness/` shows all of this. Compare the top of each `[data-pcc-time]` row's `::before` with the row's first text in several saved sessions, with and without Focus view. In a prompt that starts with attachments, compare the centers of the time and of an attachment instead. The time's margin there assumes the height that upstream's `.pill_` rule gives the attachments (font size + 11px), and the patcher doesn't notice if that changes. Its page doesn't set `--vscode-descriptionForeground`, without which rows without a status have a time in the text's color.
