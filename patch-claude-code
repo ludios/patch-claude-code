@@ -510,9 +510,20 @@ def prompts() -> Feature:
 
 			# Leave as much space below a prompt's attachments as above them, if the prompt doesn't
 			# have text. Upstream's 6px of padding is the space between them and the text.
+			#
+			# If a file was open or text was selected in the editor, upstream draws an empty text
+			# element in such a prompt.
+			#
+			# The attachments scroll sideways if they don't fit. The padding keeps their scrollbar
+			# away from them, and leaves room for the focus ring. The margin cancels its height.
 			add_rules(
 				after=".userMessageAttachments_HASH{...padding:0 0 6px}",
-				css=".userMessageAttachments_HASH:last-child { padding-bottom: 0 }",
+				css="""
+					.userMessage_HASH > .userMessageAttachments_HASH:is(:last-child, :has(+ * [dir=auto]:empty)) {
+						padding-bottom: 4px;
+						margin-bottom: -4px;
+					}
+				""",
 			),
 
 			# Make the questions in the "Side question" panel, which /btw opens, look like prompts:
