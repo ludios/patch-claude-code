@@ -862,6 +862,12 @@ def irc_layout() -> Feature:
 			Pattern((r"(\{task:(ID),view:ID\}\)\{(?:(?!function )[\s\S])*?)"
 			         r'("data-testid":"focus-subagent-row",(?:(?!function )[\s\S])*?)(?="data-testid":"focus-subagent-row")'),
 			        r"\1...pccTime({timestamp:\2.startTime}),\3...pccTime({timestamp:\2.startTime}),"),
+
+			# Give the row of several files that were read in succession ("Read a.md, b.md") the
+			# time of the first one. Upstream merges these calls into one message, and gives it the
+			# time of the merging. If a mod asks for the single calls, it splits that message again.
+			Pattern(r"uuid:void 0,hiddenFromChat:(ID(?:\(ID,0\))?)\.hiddenFromChat",
+			        r"createdAt:\1.createdAt,timestamp:\1.timestamp,\g<0>", sweep=True),
 		],
 	}
 
