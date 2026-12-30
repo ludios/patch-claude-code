@@ -965,7 +965,8 @@ def chat_background() -> Feature:
 	"""In dark themes, show a random tiled background behind the chats, a different one for each
 	folder. Add the commands /bg-new and /bg-undo, which change it.
 
-	The tiles scroll with the text, which lets the text have subpixel antialiasing (ClearType)."""
+	Text in the boxes of tool calls keeps subpixel antialiasing (ClearType). At a display scale of
+	150% or more, other text on the tiles loses it."""
 	script = CHAT_BACKGROUND.read_text(encoding="utf-8")
 	maker  = DIAMOND_MAKER.read_text(encoding="utf-8")
 	return {
@@ -973,30 +974,20 @@ def chat_background() -> Feature:
 			# Show the background, --pcc-background, behind the whole page of a chat. The patterns
 			# are for light text, so light and high-contrast themes keep their plain background.
 			#
-			# The chat's tiles scroll with the text (background-attachment:local). At a display scale
-			# of 150% or more, Chrome draws the text in the chat with subpixel antialiasing
-			# (ClearType) only if the chat itself has an opaque background. Chrome can't tell that
-			# the tiles are opaque, so the chat also has a background-color.
+			# The root has the background, and stays where it is while the chat scrolls. What lies
+			# on the root and had the same color as it is now transparent. With #root, these rules
+			# also win over upstream's for full-editor tabs.
 			#
-			# The tiles start at the top of the chat. From the bottom, as in --pcc-background, they
-			# would move away from the text whenever the chat gets longer.
+			# At the chat's bottom edge, upstream fades the chat to that color. Now the same tiles
+			# fade in over the chat. They start at the bottom left of both elements, so they
+			# coincide. But in a chat that is at most 500px wide, the side panel is below the chat,
+			# and the two elements end at different heights, so that chat doesn't fade.
 			#
-			# What doesn't scroll could never line up with those tiles: the header, the strip under
-			# the chat's scrollbar, and the fade at the chat's bottom edge. So the root, which is
-			# behind the first two, and the fade have the average color of the tiles. That is what a
-			# tile looks like when it is shrunk to 1px.
-			#
-			# With #root, these rules also win over upstream's for full-editor tabs. If
-			# --pcc-background isn't set, everything has the root's plain color.
+			# If --pcc-background isn't set, the root has its plain color.
 			[
 				add_rules(
 					after=".root_HASH{...--app-root-background:var(--app-primary-background)...}",
-					css="""
-						.vscode-dark #root .root_HASH {
-							background: var(--pcc-background, var(--app-root-background));
-							background-size: 1px 1px;
-						}
-					""",
+					css=".vscode-dark #root .root_HASH { background: var(--pcc-background, var(--app-root-background)) }",
 				),
 				add_rules(
 					after=".header_HASH{...background-color:var(--app-header-background)...}",
@@ -1004,35 +995,24 @@ def chat_background() -> Feature:
 				),
 				add_rules(
 					after=".messagesContainer_HASH{...background-color:var(--app-primary-background)...}",
-					css="""
-						.vscode-dark #root .messagesContainer_HASH {
-							background: var(--pcc-background, none);
-							background-color: var(--app-root-background);
-							background-position: left top;
-							background-attachment: local;
-						}
-					""",
-				),
-
-				# Show it in a chat that is still empty.
-				add_rules(
-					after=".emptyState_HASH{display:flex;animation:...}",
-					css=".vscode-dark #root .emptyState_HASH { background: var(--pcc-background, none) }",
+					css=".vscode-dark #root .messagesContainer_HASH { background-color: transparent }",
 				),
 
 				# Show it in the "Side question" panel, which /btw opens, and in the Bookmarks
-				# panel, but not in a plugin's panel that has a color of its own.
+				# panel.
 				add_rules(
 					after=".panel_HASH{...border-left:1px solid var(--app-widget-border);background:var(--app-primary-background)...}",
-					css=".vscode-dark #root .panel_HASH:not([data-pane-fill]) { background: var(--pcc-background, none) }",
+					css=".vscode-dark #root .panel_HASH { background: none }",
 				),
 				add_rules(
 					after=".messageGradient_HASH{...}",
 					css="""
 						.vscode-dark #root .messageGradient_HASH {
 							background: var(--pcc-background, var(--app-root-background));
-							background-size: 1px 1px;
 							mask-image: linear-gradient(transparent, black);
+						}
+						@media (max-width: 500px) {
+							.vscode-dark #root .chatContainer_HASH:not(:last-child) .messageGradient_HASH { display: none }
 						}
 					""",
 				),
@@ -1044,14 +1024,40 @@ def chat_background() -> Feature:
 				),
 			],
 
-			# Let the text in the boxes of tool calls have subpixel antialiasing too.
+			# Let Chrome draw the text in the boxes of tool calls with subpixel antialiasing
+			# (ClearType), if VS Code has that on. Chrome does it only in a compositor layer whose
+			# text is all on a background that it knows to be opaque. At a display scale of 150% or
+			# more, a chat that scrolls has a layer of its own, which the tiles make transparent.
 			[
-				# Text in an element with opacity is always gray, so dim the labels IN and OUT by
-				# their color.
+				# Give the text in each box a layer of its own. Chrome doesn't recognize the
+				# background of the box itself as opaque, because the box has a border and rounded
+				# corners, so paint it again in the layer.
+				#
+				# A transform would also make a layer, but would move upstream's "Copy Link" menu,
+				# which has position:fixed.
+				#
+				# Boxes without a grid, such as that of a Write call, have a <pre> instead.
+				add_rules(
+					after=".toolBodyGrid_HASH{...}",
+					css="""
+						@media (min-resolution: 1.5dppx) {
+							.vscode-dark .toolBodyGrid_HASH, .vscode-dark .toolBody_HASH > * > pre {
+								background: var(--app-tool-background);
+								border-radius: inherit;
+								will-change: opacity;
+							}
+						}
+					""",
+				),
+
+				# Text right on the grid's rounded background would keep the layer from qualifying,
+				# so the labels IN and OUT have a background of their own. Dim them by their color,
+				# because text in an element with opacity is always gray.
 				add_rules(
 					after=".toolBodyRowLabel_HASH{...color:var(--app-secondary-foreground);...opacity:.5;...}",
 					css="""
 						.vscode-dark .toolBodyRowLabel_HASH {
+							background: var(--app-tool-background);
 							color: color-mix(in srgb, var(--app-secondary-foreground) 50%, transparent);
 							opacity: 1;
 						}
