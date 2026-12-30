@@ -963,7 +963,10 @@ BACKGROUND_COMMANDS = {
 
 def chat_background() -> Feature:
 	"""In dark themes, show a random tiled background behind the chats, a different one for each
-	folder. Add the commands /bg-new and /bg-undo, which change it."""
+	folder. Add the commands /bg-new and /bg-undo, which change it.
+
+	Text in the boxes of tool calls keeps subpixel antialiasing (ClearType). At a display scale of
+	150% or more, other text on the tiles loses it."""
 	script = CHAT_BACKGROUND.read_text(encoding="utf-8")
 	maker  = DIAMOND_MAKER.read_text(encoding="utf-8")
 	return {
@@ -1024,44 +1027,68 @@ def chat_background() -> Feature:
 			# Let Chrome draw the text in the boxes of tool calls with subpixel antialiasing
 			# (ClearType), if VS Code has that on. Chrome does it only in a compositor layer whose
 			# text is all on a background that it knows to be opaque. At a display scale of 150% or
-			# more, Chrome gives the chat a layer of its own, which the tiles make transparent.
-			#
-			# So the content of each box gets a layer of its own. These things would each keep that
-			# layer from qualifying:
-			#
-			# - Chrome doesn't recognize the background of the box itself as opaque, because the box
-			#   has a border and rounded corners. The content paints that background again. In the
-			#   box of a Write call, which doesn't have a grid, the <pre> does it.
-			# - Nor does Chrome recognize a rounded background for text right on it, such as the
-			#   labels IN and OUT. They get a background of their own, and are dimmed by their
-			#   color, not by opacity.
-			# - Upstream fades out the end of a long error with a mask. Now the background fades in
-			#   over the text.
-			add_rules(
-				after=".toolBodyRowContent_error_HASH:not(.toolBodyRowContent_disableClipping_HASH){...}",
-				css="""
-					.vscode-dark .toolBodyGrid_HASH, .vscode-dark .toolBody_HASH > * > pre {
-						background: var(--app-tool-background);
-						border-radius: inherit;
-						transform: translateZ(0);
-					}
-					.vscode-dark .toolBodyRowLabel_HASH {
-						background: var(--app-tool-background);
-						color: color-mix(in srgb, var(--app-secondary-foreground) 50%, transparent);
-						opacity: 1;
-					}
-					.vscode-dark .toolBodyRowContent_error_HASH:not(.toolBodyRowContent_disableClipping_HASH) {
-						mask-image: none;
-						& > pre { position: relative }
-						& > pre::after {
-							content: "";
-							position: absolute;
-							inset: calc(var(--error-clip) - 14px) 0 0;
-							background: linear-gradient(transparent, var(--app-tool-background) 10px);
+			# more, a chat that scrolls has a layer of its own, which the tiles make transparent.
+			[
+				# Give the text in each box a layer of its own. Chrome doesn't recognize the
+				# background of the box itself as opaque, because the box has a border and rounded
+				# corners, so paint it again in the layer.
+				#
+				# A transform would also make a layer, but would move upstream's "Copy Link" menu,
+				# which has position:fixed.
+				#
+				# Boxes without a grid, such as that of a Write call, have a <pre> instead.
+				add_rules(
+					after=".toolBodyGrid_HASH{...}",
+					css="""
+						@media (min-resolution: 1.5dppx) {
+							.vscode-dark .toolBodyGrid_HASH, .vscode-dark .toolBody_HASH > * > pre {
+								background: var(--app-tool-background);
+								border-radius: inherit;
+								will-change: opacity;
+							}
 						}
-					}
-				""",
-			),
+					""",
+				),
+
+				# Text right on the grid's rounded background would keep the layer from qualifying,
+				# so the labels IN and OUT have a background of their own. Dim them by their color,
+				# because text in an element with opacity is always gray.
+				add_rules(
+					after=".toolBodyRowLabel_HASH{...color:var(--app-secondary-foreground);...opacity:.5;...}",
+					css="""
+						.vscode-dark .toolBodyRowLabel_HASH {
+							background: var(--app-tool-background);
+							color: color-mix(in srgb, var(--app-secondary-foreground) 50%, transparent);
+							opacity: 1;
+						}
+					""",
+				),
+
+				# Text in an element with a mask is always gray too. So where upstream fades out the
+				# end of a clipped cell with a mask, paint the background over it instead. The fade
+				# stays at the bottom edge when something scrolls the cell, such as a search.
+				add_rules(
+					after=".toolBodyRowContent_HASH:not(.toolBodyRowContent_disableClipping_HASH){mask-image:...}",
+					css="""
+						.vscode-dark .toolBodyRowContent_HASH:not(.toolBodyRowContent_disableClipping_HASH) {
+							mask-image: none;
+							container-type: scroll-state;
+							@container scroll-state(scrollable: bottom) {
+								&::after {
+									content: "";
+									display: block;
+									position: sticky;
+									bottom: -4px;
+									height: 10px;
+									margin-top: -10px;
+									background: linear-gradient(transparent, var(--app-tool-background));
+									pointer-events: none;
+								}
+							}
+						}
+					""",
+				),
+			],
 		],
 		"webview/index.js": [
 			# Add the BACKGROUND_COMMANDS.
@@ -1202,6 +1229,9 @@ def tool_cells() -> Feature:
 				# that index.js marks as pccCounted and whose text is a single <pre>. Other cells
 				# that upstream clips keep the fade.
 				#
+				# container-type:normal turns off the fade that chat_background() has instead of the
+				# mask.
+				#
 				# The bottom padding becomes a margin, because the top of a fourth line would show
 				# in padding.
 				#
@@ -1214,6 +1244,7 @@ def tool_cells() -> Feature:
 							> pre:only-child, > :only-child > pre:only-child
 						):not(:has([class*=prose_])) {
 							mask-image: none;
+							container-type: normal;
 							max-height: 3lh;
 							padding-bottom: 0;
 							margin-bottom: 4px;

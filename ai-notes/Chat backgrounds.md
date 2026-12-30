@@ -12,25 +12,29 @@ The user looks at about 40 projects all day, and found the same dark gray in all
 
 - `getHtmlForWebview` in extension.js writes `--pcc-background` into the page's `:root` rule, so a page never shows the plain color first. `/bg-new` and `/bg-undo` send `open_url` with `pcc:bg-new` and `pcc:bg-undo`, a request that upstream's webview can already make, and extension.js then posts `{type: "pcc-background", value}` to all of the window's webviews. A hidden tab may miss that message, or be loaded again from old HTML, so every page also gets the current background when it sends its `init` request.
 - Other windows on the same folder show a new background only in chats that are opened or reloaded after it.
-- The chat's elements between the root and the text are transparent, and the root doesn't scroll, so scrolling doesn't move the tiles. The fade at the chat's bottom edge paints the same tiles again with a mask. They line up because both start at the bottom left of boxes with the same bottom and left edges. In a chat that is at most 500px wide, the side panel is below the chat, so the edges differ, and the fade is left out. (`background-attachment: fixed` would line them up too, but the rule that keeps the fade off the scrollbar needs `local`.)
+- The chat's elements between the root and the text are transparent, except in the boxes of tool calls, and the root doesn't scroll, so scrolling doesn't move the tiles. The fade at the chat's bottom edge paints the same tiles again with a mask. They line up because both start at the bottom left of boxes with the same bottom and left edges. In a chat that is at most 500px wide, the side panel is below the chat, so the edges differ, and the fade is left out. (`background-attachment: fixed` would line them up too, but the rule that keeps the fade off the scrollbar needs `local`.)
 - The sign-in screen (`.container_<hash>` with `--app-primary-background`) still covers the tiles with the plain color.
 - Only dark themes show the tiles. The new look isn't covered.
 
 ## Subpixel text (ClearType)
 
-The user wants ClearType for the monospace text, as in mintty. Chrome draws text with it only if all of these are true (checked in Chrome on Linux on 2026-12-30, with 2.1.358, and not on the user's Windows client):
+The user wants ClearType for the monospace text, as in mintty. Until 2026-12-30, all text in their VS Code was gray, because the client's `argv.json` had `"disable-lcd-text": true`. CSS can't undo that.
 
-- Subpixel text is on in the app. In screenshots of the user's VS Code from December 2026, all text was gray, in the editor and the file tree too, while mintty beside it had colored edges. So something turns it off for the whole app: probably `"disable-lcd-text": true` in the client's `argv.json`, or the flag `--disable-lcd-text`. CSS can't turn it on again.
-- All text in the compositor layer is on a background that Chrome knows to be opaque. With the tiles, the layer of the chat is transparent, so all of its text is gray at a scale of 150% or more. That is why each tool call's box gets a layer with a plain background. (At 100% and 125% Chrome doesn't give the chat a layer of its own, and all of its text has colored edges, even right on the tiles.)
-- The layer doesn't have `will-change: transform`. `transform: translateZ(0)` and `will-change: opacity` are fine.
+With that setting gone, Chrome draws text with colored edges only in a compositor layer whose text is all on a background that it knows to be opaque. This was measured in Chrome 159 on Linux with 2.1.358, and not on the user's Windows client:
 
-Things that keep a layer from qualifying although it looks opaque: a background with both a border and rounded corners; text right on a rounded background; a clip with rounded corners around text that overflows it; a mask.
+- At a display scale of 150% or more, a chat that is long enough to scroll has a layer of its own. The tiles make that layer transparent, so text right in it is gray: prose, and code blocks in replies. The patcher gives each tool call's box an opaque layer inside of it. At 100% and 125%, the chat doesn't get a layer of its own, and all of its text has colored edges.
+- These kept a tool call's layer from qualifying: painting its background on the element that also has the border and the rounded corners; a label right on the grid's rounded background; rounded corners on a cell that clips its text. `will-change: transform` on the element or around it also does. `will-change: opacity` and `transform: translateZ(0)` don't, but a transform moves upstream's "Copy Link" menu away from the pointer.
+- Text in an element with `opacity` or a mask is gray even if the layer around it qualifies.
+- If the tiles scrolled with the chat (`background: var(--pcc-background) local, COLOR` on `.messagesContainer_<hash>`), its layer would be opaque, and all text in the chat would have colored edges without the extra layers. The user hasn't been asked yet whether they would like that.
+- If `editor.background` is translucent, the boxes don't qualify.
 
-At 150% or more, the chat font and the code blocks in replies stay gray, because they are right on the tiles or on a translucent background.
+To check it:
 
-To check it, start Chrome with `--enable-lcd-text --force-device-scale-factor=1.75` and with `FONTCONFIG_FILE` naming a config that sets `rgba` to `rgb` and `antialias` to true. Clear the harness's emulated screen with `Emulation.clearDeviceMetricsOverride`. Then record a trace with the categories `cc` and `disabled-by-default-cc.debug` while taking a screenshot: each layer in it has a `lcd_text_disallowed_reason`, which is `none` if the layer qualifies. Check 100%, 125%, 150% and 200% too, because rounding to whole pixels can uncover a line of text at some scales only.
+- Put a `google-chrome-stable` first in `PATH` that adds `--enable-lcd-text --force-device-scale-factor=1.75` and sets `FONTCONFIG_FILE` to a config with `rgba` set to `rgb`. `webview.mjs` starts that one. Then send `Emulation.clearDeviceMetricsOverride`, and set `--pcc-background` on `<html>`.
+- Look for colored edges in a screenshot. To see why a layer doesn't qualify, record a trace with the categories `cc` and `disabled-by-default-cc.debug` during the screenshot: picture layers have a `lcd_text_disallowed_reason`.
+- Check 100%, 125%, 150% and 200% too, because rounding to whole pixels can uncover a line of text at some scales only.
 
-One layer for each box had no measurable cost in `bench.mjs --no-focus` in a chat at the row limit: over four runs each, 2.5 to 2.8 ms per scrolled frame without the layers, and 2.6 to 3.0 ms with them.
+The layers didn't make a chat at the row limit measurably slower on the main thread (`bench.mjs --no-focus`, with the layers on at a scale of 100% too). They do take GPU memory: reviewers measured 10 to 55 MiB more in chats with 650 to 1,100 Bash calls. So the patcher adds them only at 150% or more.
 
 ## The commands
 
