@@ -20,7 +20,9 @@ The user looks at about 40 projects all day, and found the same dark gray in all
 
 - An undo adds the line `undo` to the project's file, because deleting the last line would lose a background from the history, and adding the previous background again would make a second undo go forward to the one just undone.
 - They were first called `/newbg` and `/undobg`. The user prefers `/bg-new` and `/bg-undo`, to go with other commands.
-- Enter in the "/" menu runs the best match, if a word of its name starts with the typed text, even if the text is the full name of a command that isn't in the menu. So `/undo`, another name of upstream's `/rewind`, ran the new command. The patcher now gives the menu's Rewind entry the alias `undo`, which ranks first as an exact match. Check for this whenever a command is added to the menu: type each name in upstream's list of commands (`names:[`) and the other names of the CLI's commands.
+- Enter in the "/" menu runs the best match if the typed text is the start of its name, or of the rest of its name from any word on, even if the text is the full name of a command that isn't in the menu. So `/undo`, another name of upstream's `/rewind`, ran the new command. The patcher now gives the menu's Rewind entry the alias `undo`, which ranks first as an exact match; `/un` + Enter also opens Rewind because of that. `/bg` + Enter runs `/bg-new`.
+- Check for such clashes whenever a command is added to the menu. Upstream's names are in two forms in index.js: `names:["btw"]`, and calls of a helper such as `_f("rewind",["rewind","checkpoint","undo"])`. Type each name that starts like a word of the new command in a real window, and press Enter.
+- `/bg-undo` goes back from the background that the file has, not from the one that the window shows. They differ if another window on the same folder changed it.
 
 ## Checking
 
