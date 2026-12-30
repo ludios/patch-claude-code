@@ -29,7 +29,8 @@ What changes for the user:
   describes the files with the history.
 - The chat looks like an IRC log: times at the left, then a vertical line, then all of the text in
   one column. A row's time has the color that its bullet had, such as green for a tool call that
-  succeeded. Each prompt is a line across the chat instead of a bubble, blue in dark themes.
+  succeeded. Each prompt is a line across the chat instead of a bubble. In dark themes, the line
+  brightens the tiles behind it.
 - A reply's buttons don't add space around it. Scrollbars look like VS Code's.
 - Bash and PowerShell commands wrap, and clipped plain-text input or output says how many lines are
   hidden.
@@ -487,10 +488,10 @@ def replies() -> Feature:
 
 # CSS declarations for the colors of the user's own words, which upstream draws in a bubble. BUBBLE
 # is upstream's background, the input box's, with 10% of the theme's text color mixed in.
-# DARK_BUBBLE is near-white text on blue. It is for .vscode-dark, which VS Code doesn't set in
-# high-contrast themes.
+# DARK_BUBBLE is near-white text on a translucent white, which brightens the chat's tiled background.
+# It is for .vscode-dark, which VS Code doesn't set in high-contrast themes.
 BUBBLE      = "background-color: color-mix(in srgb, var(--app-input-background), var(--app-primary-foreground) 10%)"
-DARK_BUBBLE = "background-color: #506195; color: hsla(0, 0%, 100%, .8)"
+DARK_BUBBLE = "background-color: hsla(0, 0%, 100%, .18); color: hsla(0, 0%, 100%, .8)"
 
 
 def prompts() -> Feature:

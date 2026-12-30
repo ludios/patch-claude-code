@@ -1,11 +1,11 @@
 A script that patches the installed [Claude Code extension for VS Code](https://marketplace.visualstudio.com/items?itemName=anthropic.claude-code), to make its chats easier to read and to add some features.
 
-![A chat that looks like an IRC log, with a time beside each row, blue lines for the prompts, and dark tiles in the background](README.chat.png)
+![A chat that looks like an IRC log, with a time beside each row, brighter lines for the prompts, and dark tiles in the background](README.chat.png)
 
 Reading:
 
 - A chat looks like an IRC log: `HH:MM:SS`, a vertical line, the text. The color of a time is that of the status, such as green for a tool call that succeeded.
-- Your prompts are easy to find: each is a line across the whole chat, blue in dark themes. They are shown in full, and don't stay pinned to the top.
+- Your prompts are easy to find: each is a line across the whole chat, which brightens the tiles behind it in dark themes. They are shown in full, and don't stay pinned to the top.
 - In dark themes, each project has a random tiled background of its own, so that you can tell your windows apart. `/bg-new` picks another one, and `/bg-undo` goes back.
 - Code and tool output use your `editor.fontFamily` and `editor.fontSize`. Other text uses Inter Display, if it is installed on the computer that shows the VS Code window.
 - Inline code doesn't have a gray box around it, and paragraphs and tables have more space.
