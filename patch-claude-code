@@ -488,8 +488,8 @@ def replies() -> Feature:
 
 # CSS declarations for the colors of the user's own words, which upstream draws in a bubble. BUBBLE
 # is upstream's background, the input box's, with 10% of the theme's text color mixed in.
-# DARK_BUBBLE is near-white text on a translucent white, which brightens the chat's tiled background.
-# It is for .vscode-dark, which VS Code doesn't set in high-contrast themes.
+# DARK_BUBBLE is near-white text on a translucent white, which brightens what is behind it. It is
+# for .vscode-dark, which VS Code doesn't set in high-contrast themes.
 BUBBLE      = "background-color: color-mix(in srgb, var(--app-input-background), var(--app-primary-foreground) 10%)"
 DARK_BUBBLE = "background-color: hsla(0, 0%, 100%, .18); color: hsla(0, 0%, 100%, .8)"
 
