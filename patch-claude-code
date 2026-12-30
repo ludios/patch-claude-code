@@ -788,6 +788,9 @@ def irc_layout() -> Feature:
 				# The line has 4px of padding above the text, so the time is 4px lower than in other
 				# rows. The row of a sent prompt, but not that of a queued one, has the class
 				# turnHeader, which sets a padding of 14px without --message-padding-top.
+				#
+				# If a prompt has attachments, they are above its text, and a margin centers the
+				# time on them. Upstream makes them 11px taller than the font size.
 				add_rules(
 					after=".stickyMode_HASH .userMessage_HASH{...}",
 					css="""
@@ -801,6 +804,9 @@ def irc_layout() -> Feature:
 						}
 						.message_HASH[data-pcc-time]:has(.userMessage_HASH):before { top: calc(var(--message-padding-top, 8px) + 4px) }
 						.message_HASH[data-pcc-time].turnHeader_HASH:before { top: 18px }
+						.message_HASH[data-pcc-time]:has(.userMessage_HASH > .userMessageAttachments_HASH):before {
+							margin-top: calc((var(--vscode-chat-font-size, 13px) + 11px - 1lh) / 2);
+						}
 					""",
 				),
 			],
