@@ -1020,6 +1020,48 @@ def chat_background() -> Feature:
 					css=".vscode-dark #root .loadingState_HASH { background: var(--pcc-background, var(--app-root-background)) }",
 				),
 			],
+
+			# Let Chrome draw the text in the boxes of tool calls with subpixel antialiasing
+			# (ClearType), if VS Code has that on. Chrome does it only in a compositor layer whose
+			# text is all on a background that it knows to be opaque. At a display scale of 150% or
+			# more, Chrome gives the chat a layer of its own, which the tiles make transparent.
+			#
+			# So the content of each box gets a layer of its own. These things would each keep that
+			# layer from qualifying:
+			#
+			# - Chrome doesn't recognize the background of the box itself as opaque, because the box
+			#   has a border and rounded corners. The content paints that background again. In the
+			#   box of a Write call, which doesn't have a grid, the <pre> does it.
+			# - Nor does Chrome recognize a rounded background for text right on it, such as the
+			#   labels IN and OUT. They get a background of their own, and are dimmed by their
+			#   color, not by opacity.
+			# - Upstream fades out the end of a long error with a mask. Now the background fades in
+			#   over the text.
+			add_rules(
+				after=".toolBodyRowContent_error_HASH:not(.toolBodyRowContent_disableClipping_HASH){...}",
+				css="""
+					.vscode-dark .toolBodyGrid_HASH, .vscode-dark .toolBody_HASH > * > pre {
+						background: var(--app-tool-background);
+						border-radius: inherit;
+						transform: translateZ(0);
+					}
+					.vscode-dark .toolBodyRowLabel_HASH {
+						background: var(--app-tool-background);
+						color: color-mix(in srgb, var(--app-secondary-foreground) 50%, transparent);
+						opacity: 1;
+					}
+					.vscode-dark .toolBodyRowContent_error_HASH:not(.toolBodyRowContent_disableClipping_HASH) {
+						mask-image: none;
+						& > pre { position: relative }
+						& > pre::after {
+							content: "";
+							position: absolute;
+							inset: calc(var(--error-clip) - 14px) 0 0;
+							background: linear-gradient(transparent, var(--app-tool-background) 10px);
+						}
+					}
+				""",
+			),
 		],
 		"webview/index.js": [
 			# Add the BACKGROUND_COMMANDS.

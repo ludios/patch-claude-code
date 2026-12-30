@@ -16,6 +16,22 @@ The user looks at about 40 projects all day, and found the same dark gray in all
 - The sign-in screen (`.container_<hash>` with `--app-primary-background`) still covers the tiles with the plain color.
 - Only dark themes show the tiles. The new look isn't covered.
 
+## Subpixel text (ClearType)
+
+The user wants ClearType for the monospace text, as in mintty. Chrome draws text with it only if all of these are true (checked in Chrome on Linux on 2026-12-30, with 2.1.358, and not on the user's Windows client):
+
+- Subpixel text is on in the app. In screenshots of the user's VS Code from December 2026, all text was gray, in the editor and the file tree too, while mintty beside it had colored edges. So something turns it off for the whole app: probably `"disable-lcd-text": true` in the client's `argv.json`, or the flag `--disable-lcd-text`. CSS can't turn it on again.
+- All text in the compositor layer is on a background that Chrome knows to be opaque. With the tiles, the layer of the chat is transparent, so all of its text is gray at a scale of 150% or more. That is why each tool call's box gets a layer with a plain background. (At 100% and 125% Chrome doesn't give the chat a layer of its own, and all of its text has colored edges, even right on the tiles.)
+- The layer doesn't have `will-change: transform`. `transform: translateZ(0)` and `will-change: opacity` are fine.
+
+Things that keep a layer from qualifying although it looks opaque: a background with both a border and rounded corners; text right on a rounded background; a clip with rounded corners around text that overflows it; a mask.
+
+At 150% or more, the chat font and the code blocks in replies stay gray, because they are right on the tiles or on a translucent background.
+
+To check it, start Chrome with `--enable-lcd-text --force-device-scale-factor=1.75` and with `FONTCONFIG_FILE` naming a config that sets `rgba` to `rgb` and `antialias` to true. Clear the harness's emulated screen with `Emulation.clearDeviceMetricsOverride`. Then record a trace with the categories `cc` and `disabled-by-default-cc.debug` while taking a screenshot: each layer in it has a `lcd_text_disallowed_reason`, which is `none` if the layer qualifies. Check 100%, 125%, 150% and 200% too, because rounding to whole pixels can uncover a line of text at some scales only.
+
+One layer for each box had no measurable cost in `bench.mjs --no-focus` in a chat at the row limit: over four runs each, 2.5 to 2.8 ms per scrolled frame without the layers, and 2.6 to 3.0 ms with them.
+
 ## The commands
 
 - An undo adds the line `undo` to the project's file, because deleting the last line would lose a background from the history, and adding the previous background again would make a second undo go forward to the one just undone.
