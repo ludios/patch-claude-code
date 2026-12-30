@@ -25,7 +25,7 @@ With that setting gone, Chrome draws text with colored edges only in a composito
 - At a display scale of 150% or more, a chat that is long enough to scroll has a layer of its own. The tiles make that layer transparent, so text right in it is gray: prose, and code blocks in replies. The patcher gives each tool call's box an opaque layer inside of it. At 100% and 125%, the chat doesn't get a layer of its own, and all of its text has colored edges.
 - These kept a tool call's layer from qualifying: painting its background on the element that also has the border and the rounded corners; a label right on the grid's rounded background; rounded corners on a cell that clips its text. `will-change: transform` on the element or around it also does. `will-change: opacity` and `transform: translateZ(0)` don't, but a transform moves upstream's "Copy Link" menu away from the pointer.
 - Text in an element with `opacity` or a mask is gray even if the layer around it qualifies.
-- If the tiles scrolled with the chat (`background: var(--pcc-background) local, COLOR` on `.messagesContainer_<hash>`), its layer would be opaque, and all text in the chat would have colored edges without the extra layers. The user hasn't been asked yet whether they would like that.
+- Tiles that scroll with the chat would give all of its text colored edges, without the extra layers. The user tried that on 2026-12-30 (`c506d162b104`, reverted), and finds a background that stays still more beautiful. Don't propose it again.
 - If `editor.background` is translucent, the boxes don't qualify.
 
 To check it:
