@@ -1720,7 +1720,7 @@ MODEL_LINEUP = [
 ]
 
 # The model of a session if the user hasn't set one. The CLI's own default depends on the account.
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-opus-5-6"
 
 # The other model families, by their names in the CLI's availableModels setting.
 FAMILIES_BESIDES_MYTHOS = ["fable", "opus", "sonnet", "haiku"]
