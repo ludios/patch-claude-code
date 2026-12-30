@@ -5,8 +5,8 @@ if its regex matches as many times as expected, that it adds CSS rules
 in the right place, that it does not write a JS file with a syntax
 error, that it patches the versions in parallel and shows how that goes,
 that it updates ~/bin/claude only if that is a symlink to an older
-version, and that its JS functions that summarize a tool call and format
-a row's time give the text they should."""
+version, and that its JS functions that summarize a tool call, format a
+row's time and remember slash commands give the text they should."""
 
 import importlib.machinery
 import importlib.util
@@ -575,9 +575,9 @@ def test_row_time() -> None:
 
 @needs_node
 def test_command_history() -> None:
-	"""The commands that the webview ran must be among the messages by their times, each once, and
-	must not disturb what else is in the tab's state. The script runs the commands `ran`, each at a
-	time and with whether it became a message."""
+	"""Each command that the webview ran must come right after the last message that isn't newer, and
+	only at its latest time. What else is in the tab's state must stay. Each item of `ran` is a time,
+	the command that was run then, and whether it became a message."""
 	ran = [
 		(5, "/first", False), (15, "/bg-new", False), (25, " /btw a  b ", False), (26, "/compact", False),
 		(26, "/compact", True), (35, "/bg-new", False), (35, "/status", False),
@@ -596,6 +596,29 @@ def test_command_history() -> None:
 	result = subprocess.run(["node", "-e", script], check=True, stdout=subprocess.PIPE, text=True)
 	assert json.loads(result.stdout) == [
 		[1, 2, 3], ["/first", 1, 2, 3, "/btw a  b", "/bg-new", "/status"], "x", 3]
+
+
+@needs_node
+def test_picked_menu_entries() -> None:
+	"""A menu entry that the user picks after typing "/" must be remembered by the name of its command,
+	if it has one. The script stands in for upstream's list of commands and for its menu, which has
+	/context with a dialog and /usage without one."""
+	labels = ["/bg-new", "Switch model", "View help docs", "Clear session", "MCP servers", "Thinking", "/context", "/usage"]
+	script = (
+		patcher.COMMAND_HISTORY + "let state,menu={'/clear':{},'/context':{id:'c',opensIdeDialog:true},'/usage':{id:'u'}};"
+		"pccVsCode={getState:()=>state,setState:(value)=>{state=value}};"
+		"let pccIsCommand=(name)=>['model','help','mcp'].includes(name),registry={findCommandByLabel:(label)=>menu[label]},"
+		"texts=()=>pccCommands().map(({text})=>text),before=pccDialog(registry,'/context');"
+		f"for(let isTyped of [false,true]){{state=undefined;for(let label of {json.dumps(labels)})pccNoteEntry(registry,{{label}},isTyped);"
+		"console.log(JSON.stringify(texts()))}"
+		"console.log(JSON.stringify([before,pccDialog(registry,' /context '),pccDialog(registry,'/usage'),pccDialog(registry,'/bg-new')]))"
+	)
+	result = subprocess.run(["node", "-e", script], check=True, stdout=subprocess.PIPE, text=True)
+	assert [json.loads(line) for line in result.stdout.splitlines()] == [
+		["/bg-new", "/context", "/usage"],
+		["/bg-new", "/model", "/help", "/clear", "/mcp", "/context", "/usage"],
+		[None, {"kind": "dialog", "id": "c"}, None, None],
+	]
 
 
 @needs_node

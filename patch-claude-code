@@ -1711,8 +1711,15 @@ def input_width() -> Feature:
 # - pccNoteCommand(text, isMessage) remembers that the user just ran the command `text`. It forgets
 #   when they ran the same text before, so that a repeated command is in the history only once. If
 #   isMessage is true, it does nothing else, because the chat has a message for the command.
-# - pccWithCommands(messages) returns the messages and the remembered commands, by time. A command
-#   has only those properties of a message that upstream's history reads.
+# - pccNoteEntry(registry, entry, isTyped) remembers the command of the menu entry that the user
+#   picked. isTyped says whether they typed "/" to get the menu. If so, an entry with a plain name,
+#   such as "Switch model", counts too. Its command is the first word of the name that is one.
+# - pccDialog(registry, text) is for /context and /usage, which open a dialog from the menu, but
+#   which upstream sends to the CLI if they come from the history. If the user last got the dialog,
+#   it returns what makes upstream open that again. `registry` is the menu's list of commands.
+# - pccWithCommands(messages) returns a copy of `messages` with the remembered commands in it. Each
+#   comes right after the last message that isn't newer. It has only the properties of a message
+#   that are needed here.
 #
 # The commands are in the state that VS Code keeps for the tab, so they are still there after a
 # reload of the window. When upstream saves something there, it keeps what else is there.
@@ -1724,6 +1731,16 @@ COMMAND_HISTORY = (
 	"let commands=pccCommands().filter((command)=>command.text!==text);"
 	"if(!isMessage)commands.push({text,createdAt:Date.now()});"
 	"pccVsCode.setState({...pccVsCode.getState(),pccCommands:commands.slice(-100)})}"
+	"function pccNoteEntry(registry,{label},isTyped){"
+	'let words=isTyped?label.toLowerCase().split(/\\W+/).map((word)=>"/"+word):[];'
+	'let name=label.startsWith("/")?label:'
+	"words.find((word)=>pccIsCommand(word.slice(1))||registry.findCommandByLabel(word));"
+	"if(name)pccNoteCommand(name)}"
+	"function pccDialog(registry,text){"
+	"text=text.trim();"
+	'if(["/context","/usage"].includes(text)&&pccCommands().some((command)=>command.text===text)){'
+	"let entry=registry.findCommandByLabel(text);"
+	'if(entry?.opensIdeDialog)return{kind:"dialog",id:entry.id}}}'
 	"function pccWithCommands(messages){"
 	"let result=[...messages];"
 	"for(let{text,createdAt}of pccCommands()){"
@@ -1734,8 +1751,8 @@ COMMAND_HISTORY = (
 
 
 def command_history() -> Feature:
-	"""Have the up key in the input box bring back every slash command. Upstream leaves out those that
-	the webview runs by itself."""
+	"""Have the up key in the input box bring back every slash command. Upstream leaves out those
+	that the webview runs by itself."""
 	return {
 		"webview/index.js": [
 			# Add the commands that the webview ran to the history that the up and down keys go
@@ -1749,33 +1766,35 @@ def command_history() -> Feature:
 				        r"pccWithCommands(\1)"),
 
 				# Remember a command that the user sends, if the webview has an answer of its own to
-				# it. Otherwise the command becomes a message, either right away or, in the first
-				# branch, once Claude Code has started.
-				Pattern((r'(?P<head>\|\|(?P<answer>ID)\.kind==="plan"\)&&ID\.queuesCommands\(\)&&!ID\?\.earlyUuid\)\{)'
+				# it. Otherwise the command becomes a message. So does each command in the first
+				# branch, which holds it until Claude Code has started, and then sends it again.
+				Pattern((r"(?P<head>registry:(?P<registry>ID\.commandRegistry),[\s\S]{0,1500}?\}\);)"
+				         r'(?P<test>if\(\((?P<answer>ID)===void 0\|\|(?P=answer)\.kind==="plan"\)'
+				         r"&&ID\.queuesCommands\(\)&&!ID\?\.earlyUuid\)\{)"
 				         r"(?P<hold>ID\(\),await ID\.holdCommand\((?P<text>ID),[^{};]*\);return\})"
 				         r"(?=if\((?P=answer)!==void 0\)\{)"),
-				        r"\g<head>pccNoteCommand(\g<text>,!0);\g<hold>"
+				        r"\g<head>\g<answer>??=pccDialog(\g<registry>,\g<text>);"
+				        r"\g<test>pccNoteCommand(\g<text>,!0);\g<hold>"
 				        r"pccNoteCommand(\g<text>,\g<answer>===void 0);"),
 
 				# Remember a command that the user picks in a menu. Some of them are then sent like
 				# typed ones, and the pattern above forgets those that become messages.
-				Pattern(r"(executeCommand\((ID)\)\{)(?=let ID=this\.commandActions\.get\(\2\);)",
-				        r"\1let pccLabel=this.getCommand(\2)?.label;"
-				        r'if(pccLabel?.startsWith("/"))pccNoteCommand(pccLabel);'),
+				Pattern(r"(executeCommand\((ID))(\)\{)(?=let ID=this\.commandActions\.get\(\2\);)",
+				        r"\1,pccIsTyped\3let pccEntry=this.getCommand(\2);"
+				        r"if(pccEntry)pccNoteEntry(this,pccEntry,pccIsTyped);"),
 
-				# Remember what the user typed if Enter picks an entry that isn't named like a
-				# command, such as "Status" for /status. Leave out what isn't the full name of a
-				# command. pccIsCommand looks in upstream's list of the commands that the webview
-				# runs by itself, and findCommandByLabel in the menu.
+				# Say whether the user typed "/" to get the menu. If so, `query` is where that is in
+				# the input box. A button opens the menu too.
+				Pattern((r"function ID\((?P<entry>ID),ID\)\{if\((?P=entry)\.keepMenuOpen\)\{[\s\S]{0,500}?"
+				         r"if\(!(?P<query>ID)\)\{[\s\S]{0,1000}?"
+				         r"else ID\((?P=query)\),ID\.commandRegistry\.executeCommand\((?P=entry)\.id\)\}"),
+				        lambda match: match[0].replace(f".executeCommand({match['entry']}.id)",
+				                                       f".executeCommand({match['entry']}.id,!!{match['query']})")),
+
+				# Give pccNoteEntry upstream's list of the commands that the webview runs by itself.
 				Pattern((r'(?=function ID\((ID),ID\)\{if\(!\1\.startsWith\("/"\)\)return;'
 				         r"let\{name:ID,args:ID\}=ID\(\1\),ID,ID=(ID)\.find\()"),
 				        r"function pccIsCommand(name){return \2.some(({names})=>names.includes(name))}"),
-				Pattern((r"(?P<head>(?P<input>ID)\.substring\(0,(?P<query>ID)\.start\)\.trim\(\)\.length>0\)\)\{[^{}]*\}else )"
-				         r"(?=ID\((?P=query)\),(?P<registry>ID\.commandRegistry)\.executeCommand\((?P<entry>ID)\.id\)\})"),
-				        r"\g<head>((pccTyped)=>{"
-				        r'if(!\g<entry>.label.startsWith("/")'
-				        r"&&(pccIsCommand(pccTyped.slice(1))||\g<registry>.findCommandByLabel(pccTyped)))"
-				        r"pccNoteCommand(pccTyped)})(\g<input>.slice(\g<query>.start,\g<query>.end)),"),
 			],
 		],
 	}
