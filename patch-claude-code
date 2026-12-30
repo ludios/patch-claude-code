@@ -1747,6 +1747,8 @@ def cli_settings() -> str:
 	drops Mythos when it lacks the server's model list. It appends the session's model if that is
 	missing, and describes each lineup row as "Custom model (<ID>)". models_fixup corrects the order
 	and the texts, and adds the missing rows that have a stand-in."""
+	# The CLI accepts any ID as the default, but the picker wouldn't have a row for this one.
+	assert DEFAULT_MODEL in dict(MODEL_LINEUP), DEFAULT_MODEL
 	options = [{"model": model, "label": label} for model, label in MODEL_LINEUP]
 	settings = js_literal({
 		"env":         {"ANTHROPIC_DEFAULT_MODEL": DEFAULT_MODEL},
