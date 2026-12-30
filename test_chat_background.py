@@ -20,9 +20,13 @@ const [script, maker, specJson] = process.argv.slice(1);
 const {folder, steps} = JSON.parse(specJson);
 
 const warnings = [];
+const messages = [];
 const vscode = {
 	workspace: {workspaceFolders: folder ? [{uri: {fsPath: folder}}] : undefined},
-	window: {showWarningMessage: (message) => warnings.push(message)},
+	window: {
+		showWarningMessage: (message) => warnings.push(message),
+		showInformationMessage: (message) => messages.push(message),
+	},
 };
 const pccDiamondMaker = new Function(`${fs.readFileSync(maker, "utf8")}; return pccDiamondMaker;`)();
 const pccBackground = eval(fs.readFileSync(script, "utf8"))(vscode, pccDiamondMaker);
@@ -39,7 +43,8 @@ const actions = {
 		};
 		chat.values.push(pccBackground.attach(webview, (listener) => chat.dispose = listener));
 	},
-	newbg: () => pccBackground.renew(),
+	renew: () => pccBackground.renew(),
+	undo: () => pccBackground.undo(),
 	close: (index) => chats[index].dispose(),
 	init: (index) => chats[index].receive({type: "request", request: {type: "init"}}),
 	other: (index) => chats[index].receive({type: "io_message"}),
@@ -47,7 +52,7 @@ const actions = {
 };
 for (const [action, ...args] of steps)
 	actions[action](...args);
-process.stdout.write(JSON.stringify({chats: chats.map(({values}) => values), warnings}));
+process.stdout.write(JSON.stringify({chats: chats.map(({values}) => values), warnings, messages}));
 """
 
 
@@ -59,7 +64,7 @@ def file_of(home: Path, folder: str) -> Path:
 def run_window(home: Path, folder: str | None, *steps: tuple[object, ...]) -> tuple[list[list[str]], list[str]]:
 	"""Do `steps` in a window on `folder`. Each has the name of one of the
 	harness's `actions` and the arguments. Return the values that each chat's
-	page got, and the warnings that the user saw."""
+	page got, and the warnings and other messages that the user saw."""
 	node = shutil.which("node")
 	if not node:
 		pytest.skip("no node to run chat-background.js in")
@@ -67,7 +72,7 @@ def run_window(home: Path, folder: str | None, *steps: tuple[object, ...]) -> tu
 	run = subprocess.run([node, "-e", HARNESS, "--", str(SCRIPT), str(DIAMOND_MAKER), json.dumps(spec)],
 	                     env={"HOME": str(home)}, check=True, capture_output=True, text=True, timeout=30)
 	result = json.loads(run.stdout)
-	return result["chats"], result["warnings"]
+	return result["chats"], result["warnings"] + result["messages"]
 
 
 def test_a_project_keeps_its_background(tmp_path: Path) -> None:
@@ -88,9 +93,9 @@ def test_projects_have_different_backgrounds(tmp_path: Path) -> None:
 	}
 
 
-def test_newbg_changes_all_open_chats(tmp_path: Path) -> None:
+def test_a_new_background_shows_in_all_open_chats(tmp_path: Path) -> None:
 	"""The earlier backgrounds stay in the file."""
-	chats, _ = run_window(tmp_path, "/w", ("open",), ("open",), ("open",), ("close", 2), ("newbg",), ("newbg",))
+	chats, _ = run_window(tmp_path, "/w", ("open",), ("open",), ("open",), ("close", 2), ("renew",), ("renew",))
 	[one, two, closed] = chats
 	assert len(set(one)) == 3
 	assert two == one
@@ -98,17 +103,41 @@ def test_newbg_changes_all_open_chats(tmp_path: Path) -> None:
 	assert len(file_of(tmp_path, "/w").read_text().splitlines()) == 3
 
 
+def test_undo_goes_back_one_background_at_a_time(tmp_path: Path) -> None:
+	"""It also works in a window that is opened later, and nothing is lost from the file."""
+	[one, two], _ = run_window(tmp_path, "/w", ("open",), ("open",), ("renew",), ("renew",), ("undo",))
+	[first, second, third, after_undo] = one
+	assert len({first, second, third}) == 3
+	assert after_undo == second
+	assert two == one
+
+	[again], [message] = run_window(tmp_path, "/w", ("open",), ("undo",), ("undo",))
+	assert again == [second, first]
+	assert "earlier background" in message
+	lines = file_of(tmp_path, "/w").read_text().splitlines()
+	assert len(set(lines[:3])) == 3
+	assert lines[3:] == ["undo", "undo"]
+
+
+def test_a_new_background_after_an_undo(tmp_path: Path) -> None:
+	"""Undoing it goes back to where the user was, not to the background that they had undone."""
+	[[first, second, back, third, back_again]], _ = run_window(
+		tmp_path, "/w", ("open",), ("renew",), ("undo",), ("renew",), ("undo",))
+	assert back == back_again == first
+	assert len({first, second, third}) == 3
+
+
 def test_a_page_that_loads_again_gets_the_current_background(tmp_path: Path) -> None:
-	[one, two], _ = run_window(tmp_path, "/w", ("open",), ("newbg",), ("open",), ("init", 0), ("other", 0))
+	[one, two], _ = run_window(tmp_path, "/w", ("open",), ("renew",), ("open",), ("init", 0), ("other", 0))
 	assert one == [one[0], *two, *two]
 
 
-def test_the_last_line_counts(tmp_path: Path) -> None:
+def test_the_user_can_edit_the_file(tmp_path: Path) -> None:
 	"""The user can delete or add lines. An empty file is as good as none."""
 	file = file_of(tmp_path, "/w")
 	[[first]], _ = run_window(tmp_path, "/w", ("open",))
 	line = file.read_text()
-	[[_, second]], _ = run_window(tmp_path, "/w", ("open",), ("newbg",))
+	[[_, second]], _ = run_window(tmp_path, "/w", ("open",), ("renew",))
 	assert second != first
 	chats, warnings = run_window(
 		tmp_path, "/w",
@@ -127,7 +156,7 @@ def test_a_line_without_a_newline_stays_a_line(tmp_path: Path) -> None:
 	file = file_of(tmp_path, "/w")
 	run_window(tmp_path, "/w", ("open",))
 	file.write_text("s=50")
-	run_window(tmp_path, "/w", ("newbg",))
+	run_window(tmp_path, "/w", ("renew",))
 	[by_hand, drawn] = file.read_text().splitlines()
 	assert by_hand == "s=50"
 	assert drawn.startswith("s=")
@@ -158,9 +187,9 @@ def test_a_problem_with_the_files_is_shown(tmp_path: Path) -> None:
 	assert str(tmp_path / ".claude" / "chat-backgrounds") in warning
 
 
-def test_a_failed_newbg_leaves_the_chats_as_they_are(tmp_path: Path) -> None:
+def test_a_failure_to_renew_leaves_the_chats_as_they_are(tmp_path: Path) -> None:
 	run_window(tmp_path, "/w", ("open",))
 	file_of(tmp_path, "/w").chmod(0o400)
-	[[value]], [warning] = run_window(tmp_path, "/w", ("open",), ("newbg",))
+	[[value]], [warning] = run_window(tmp_path, "/w", ("open",), ("renew",))
 	assert value.startswith("url(")
 	assert str(file_of(tmp_path, "/w")) in warning

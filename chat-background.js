@@ -3,13 +3,15 @@
 // start of extension.js, and calls it with the extension's VS Code API and
 // pccDiamondMaker (see diamond-maker.js).
 //
-// ~/.claude/chat-backgrounds/ has a file for each project. Its name is the path
-// of the window's first folder, as encodeURIComponent writes it. Each line is a
-// background that the project got, as the query string that diamond-maker's page
-// shows in the address bar for the same pattern. The last line counts:
-// - To go back to an earlier background, delete the lines below it.
-// - To choose one by hand, add its query string at the end.
-// Either shows in the chats that are opened after that.
+// ~/.claude/chat-backgrounds/ has a file for each project, with the history of
+// its backgrounds. The file's name is the path of the window's first folder, as
+// encodeURIComponent writes it. Lines are only ever added, at the end:
+// - The query string that diamond-maker's page shows in the address bar for a
+//   pattern: from here on, the project has that background.
+// - "undo": the project goes back to the background that it had before the
+//   current one. Another "undo" after that goes back one more.
+// To choose a background by hand, add its query string at the end. It shows in
+// the chats that are opened after that.
 // oxlint-disable-next-line no-unused-expressions -- patch-claude-code calls it
 ((vscode, {DEFAULT_PATTERN, decode_pattern, encode_pattern, pattern_difference, random_pattern, svg_data_uri, tile_size, tile_svg}) => {
 	const fs = require("node:fs");
@@ -19,6 +21,9 @@
 	const DIR = path.join(os.homedir(), ".claude", "chat-backgrounds");
 	// The name of a file can have at most 255 characters on Linux.
 	const FILE = path.join(DIR, encodeURIComponent(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir()).slice(-255));
+
+	// The line that takes back the background before it
+	const UNDO = "undo";
 
 	// diamond-maker's name for dark patterns that light text is easy to read on
 	const MOOD = "slate";
@@ -31,11 +36,20 @@
 	const webviews = new Set();
 
 	/**
-	 * @param {string} file  the path of a file in DIR
-	 * @returns {string} its last line, or "" if it is empty or doesn't exist
+	 * @param {string} file  the path of a file in DIR, which may not exist
+	 * @returns {string[]} the query strings of the backgrounds that aren't
+	 *   undone, oldest first. The last one is the project's current background.
 	 */
-	function lastLine(file) {
-		return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n").at(-1) : "";
+	function backgrounds(file) {
+		const result = [];
+		const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+		for (const line of text.split("\n").map((line) => line.trim()).filter(Boolean)) {
+			if (line === UNDO)
+				result.pop();
+			else
+				result.push(line);
+		}
+		return result;
 	}
 
 	/** @param {string} line  what to add at the end of the project's file */
@@ -52,7 +66,7 @@
 	function draw() {
 		fs.mkdirSync(DIR, {recursive: true});
 		const files = fs.readdirSync(DIR, {withFileTypes: true}).filter((entry) => entry.isFile());
-		const taken = files.map(({name}) => decode_pattern(lastLine(path.join(DIR, name))));
+		const taken = files.flatMap(({name}) => backgrounds(path.join(DIR, name)).slice(-1)).map((query) => decode_pattern(query));
 		let best;
 		let pattern = DEFAULT_PATTERN;
 		for (let i = 0; i < CANDIDATES; i++) {
@@ -69,9 +83,9 @@
 	 *   `background`. A project that doesn't have one gets one.
 	 */
 	function background() {
-		if (!lastLine(FILE))
+		if (backgrounds(FILE).length === 0)
 			draw();
-		const pattern = decode_pattern(lastLine(FILE));
+		const pattern = decode_pattern(backgrounds(FILE).at(-1));
 		const {width, height} = tile_size(pattern);
 		return `url("${svg_data_uri(tile_svg(pattern))}") left bottom / ${width}px ${height}px`;
 	}
@@ -128,6 +142,18 @@
 		renew() {
 			attempt(() => {
 				draw();
+				show(webviews);
+			});
+		},
+
+		/** Go back to the project's previous background, and show it in all of the window's chats. */
+		undo() {
+			attempt(() => {
+				if (backgrounds(FILE).length < 2) {
+					vscode.window.showInformationMessage("This project doesn't have an earlier background.");
+					return;
+				}
+				append(UNDO);
 				show(webviews);
 			});
 		},

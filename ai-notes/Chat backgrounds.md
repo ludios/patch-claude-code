@@ -1,6 +1,6 @@
 # Chat backgrounds
 
-The user looks at about 40 projects all day, and found the same dark gray in all of them bleak. On 2026-12-30 they asked for a random tiled background from their diamond-maker project for each project, dark enough for white text, without annoying patterns like stripes, and for a command to get another one. The comment at the top of `chat-background.js` has the format of the files with the choices.
+The user looks at about 40 projects all day, and found the same dark gray in all of them bleak. On 2026-12-30 they asked for a random tiled background from their diamond-maker project for each project, dark enough for white text, without annoying patterns like stripes, and for a command to get another one. Later that day they asked for a full history and a command to undo. The comment at the top of `chat-background.js` has the format of the files with the history.
 
 ## Where things are
 
@@ -10,15 +10,21 @@ The user looks at about 40 projects all day, and found the same dark gray in all
 
 ## How it reaches the page (2.1.358)
 
-- `getHtmlForWebview` in extension.js writes `--pcc-background` into the page's `:root` rule, so a page never shows the plain color first. `/newbg` sends `open_url` with `pcc:new-background`, a request that upstream's webview can already make, and extension.js then posts `{type: "pcc-background", value}` to all of the window's webviews. A hidden tab may miss that message, or be loaded again from old HTML, so every page also gets the current background when it sends its `init` request.
+- `getHtmlForWebview` in extension.js writes `--pcc-background` into the page's `:root` rule, so a page never shows the plain color first. `/bg-new` and `/bg-undo` send `open_url` with `pcc:bg-new` and `pcc:bg-undo`, a request that upstream's webview can already make, and extension.js then posts `{type: "pcc-background", value}` to all of the window's webviews. A hidden tab may miss that message, or be loaded again from old HTML, so every page also gets the current background when it sends its `init` request.
 - Other windows on the same folder show a new background only in chats that are opened or reloaded after it.
-- The chat's elements between the root and the text are transparent, and the root doesn't scroll, so scrolling doesn't move the tiles. The fade at the chat's bottom edge paints the same tiles again with a mask. They line up because both start at the bottom left of boxes with the same bottom and left edges.
+- The chat's elements between the root and the text are transparent, and the root doesn't scroll, so scrolling doesn't move the tiles. The fade at the chat's bottom edge paints the same tiles again with a mask. They line up because both start at the bottom left of boxes with the same bottom and left edges. In a chat that is at most 500px wide, the side panel is below the chat, so the edges differ, and the fade is left out. (`background-attachment: fixed` would line them up too, but the rule that keeps the fade off the scrollbar needs `local`.)
 - The sign-in screen (`.container_<hash>` with `--app-primary-background`) still covers the tiles with the plain color.
 - Only dark themes show the tiles. The new look isn't covered.
+
+## The commands
+
+- An undo adds the line `undo` to the project's file, because deleting the last line would lose a background from the history, and adding the previous background again would make a second undo go forward to the one just undone.
+- They were first called `/newbg` and `/undobg`. The user prefers `/bg-new` and `/bg-undo`, to go with other commands.
+- Enter in the "/" menu runs the best match, if a word of its name starts with the typed text, even if the text is the full name of a command that isn't in the menu. So `/undo`, another name of upstream's `/rewind`, ran the new command. The patcher now gives the menu's Rewind entry the alias `undo`, which ranks first as an exact match. Check for this whenever a command is added to the menu: type each name in upstream's list of commands (`names:[`) and the other names of the CLI's commands.
 
 ## Checking
 
 - With 16 candidates for each new background, the two most similar of 40 projects differ by 0.077 (`pattern_difference`), as opposed to 0.008 with one. A new background takes about 75 ms.
 - Over 3,000 draws, the lowest WCAG contrast of `#bbb` text was 6.8:1, and the median 8.4:1. On the stock `#181818` it is 9.25:1.
 - The pages of `webview-harness/` don't come from `getHtmlForWebview`, so set `--pcc-background` on `<html>` there.
-- For `/newbg` itself, use a real window; see "The whole extension in a real window" in `Checking patches without reloading VS Code.md`.
+- For the commands themselves, use a real window; see "The whole extension in a real window" in `Checking patches without reloading VS Code.md`.

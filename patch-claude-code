@@ -24,8 +24,9 @@ What changes for the user:
 - A long chat keeps four times as many rows as upstream's. A reopened one loads messages from before
   a compaction by itself until it has about 2,400 rows, and a click on "Show older messages" loads
   about 800 more.
-- In dark themes, the chats of each folder have a random tiled background of their own, and /newbg
-  gives the folder another one. chat-background.js describes the files with the choices.
+- In dark themes, the chats of each folder have a random tiled background of their own. /bg-new
+  gives the folder another one, and /bg-undo goes back to the one before. chat-background.js
+  describes the files with the history.
 - A reply's timestamp and buttons don't add space around it. The dots beside the chat's rows are
   level with the text. Scrollbars look like VS Code's.
 - Bash and PowerShell commands wrap, and clipped plain-text input or output says how many lines are
@@ -773,16 +774,20 @@ CHAT_BACKGROUND = Path(__file__).resolve().with_name("chat-background.js")
 # build-diamond-maker.mjs makes this file.
 DIAMOND_MAKER = CHAT_BACKGROUND.with_name("diamond-maker.js")
 
-# The address that the webview asks the extension to open when the user wants a new background.
-NEW_BACKGROUND = "pcc:new-background"
+# The commands that change the background. Each has its description in the menu, and the method of
+# CHAT_BACKGROUND's object that does it. The webview has the extension run a command by asking it
+# to open the address "pcc:COMMAND".
+BACKGROUND_COMMANDS = {
+	"bg-new":  ("Give this project a new random background", "renew"),
+	"bg-undo": ("Go back to this project's previous background", "undo"),
+}
 
 
 def chat_background() -> Feature:
 	"""In dark themes, show a random tiled background behind the chats, a different one for each
-	folder. Add the command /newbg, which gives the folder another one."""
+	folder. Add the commands /bg-new and /bg-undo, which change it."""
 	script = CHAT_BACKGROUND.read_text(encoding="utf-8")
 	maker  = DIAMOND_MAKER.read_text(encoding="utf-8")
-	url    = js_literal(NEW_BACKGROUND)
 	return {
 		"webview/index.css": [
 			# Show the background, --pcc-background, behind the whole page of a chat. The patterns
@@ -839,22 +844,28 @@ def chat_background() -> Feature:
 			],
 		],
 		"webview/index.js": [
-			# Add /newbg, which gives the window's folder a new background.
+			# Add the BACKGROUND_COMMANDS.
 			[
-				# Offer it in the menu that "/" opens. The extension gets the request as an address
-				# to open.
+				# Offer them in the menu that "/" opens.
 				Pattern(r'(?<![\w$])(?=(ID)\.commandRegistry\.registerAction\(\{id:ID\.btw,label:"/btw",)',
-				        r'\1.commandRegistry.registerAction({id:"pcc-new-background",label:"/newbg",'
-				        r'description:"Give this project a new random background"},"Slash Commands",'
-				        r"()=>\1.openURL(" + url + ")),"),
+				        "".join(rf'\1.commandRegistry.registerAction({{id:"pcc-{name}",label:"/{name}",'
+				                rf'description:{js_literal(description)}}},"Slash Commands",'
+				                rf'()=>\1.openURL("pcc:{name}")),'
+				                for name, (description, _) in BACKGROUND_COMMANDS.items())),
 
-				# Run it when the user sends it as a prompt. Upstream has a list of the commands
+				# Keep /undo, which is another name of upstream's /rewind, from running /bg-undo.
+				# When a word of a command in the menu starts with what the user typed, Enter
+				# runs that command, unless another one has exactly that name.
+				Pattern(r'(\{id:"rewind",label:"Rewind",)', r'\1aliases:["undo"],'),
+
+				# Run one when the user sends it as a prompt. Upstream has a list of the commands
 				# that the webview handles by itself, also while Claude works. The answer "dialog"
 				# runs the command of the menu that has the ID.
 				Pattern(r'(?=\{names:\["btw"\],)',
-				        '{names:["newbg"],argument:"bare",answer:()=>({kind:"dialog",id:"pcc-new-background"})},'),
+				        "".join(f'{{names:["{name}"],argument:"bare",answer:()=>({{kind:"dialog",id:"pcc-{name}"}})}},'
+				                for name in BACKGROUND_COMMANDS)),
 
-				# Show a new background when CHAT_BACKGROUND sends it.
+				# Show the background that CHAT_BACKGROUND sends after such a change.
 				Pattern(r"\Z",
 				        '\nwindow.addEventListener("message",({data})=>{if(data?.type==="pcc-background")'
 				        'document.documentElement.style.setProperty("--pcc-background",data.value)});\n'),
@@ -869,9 +880,10 @@ def chat_background() -> Feature:
 				         r'<style id="claude-font-configuration">\s*:root \{)'),
 				        r"\1--pcc-background: ${pccBackground.attach(\2,\3)};"),
 
-				# Give the folder a new background when the webview asks to open NEW_BACKGROUND.
+				# Run one of the BACKGROUND_COMMANDS when the webview asks to open its address.
 				Pattern(r"(async openURL\((ID)(?:,ID)*\)\{)",
-				        r"\1if(\2===" + url + ")return pccBackground.renew();"),
+				        r"\1" + "".join(rf'if(\2==="pcc:{name}")return pccBackground.{method}();'
+				                        for name, (_, method) in BACKGROUND_COMMANDS.items())),
 			],
 		],
 	}
