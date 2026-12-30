@@ -64,7 +64,8 @@ line it complains about; in a `claude -p` run nobody can answer, so the
 call is refused. With "onFailure": "block" a crash or timeout blocks the
 call too. So the firewall never silently fails open.
 
-Install by adding to ~/.claude/settings.json the following. The matcher
+It needs Python 3.15 or newer, for binascii's base85 functions. Install by
+adding to ~/.claude/settings.json the following. The matcher
 leaves out the tools that stay on this machine, which also keeps them usable
 for fixing this file should it break.
 
