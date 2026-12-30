@@ -1,0 +1,20 @@
+# IRC layout
+
+On 2026-12-30, the user asked for the bullet beside each message to become an HH:MM:SS time in the color of its status, and for the prompt bubble to become "more IRC-style". They showed two IRC clients: time, right-aligned nick, vertical line, text, without backgrounds.
+
+- Of three rendered versions, the user chose a prompt as a flat line across the chat in the blue of the old bubble, without nicks. The others were a nick column without a background (as in the screenshots, but it takes about 60px of width and repeats "Claude" on nearly every row) and neither of the two (prompts are hard to find when scrolling). These reasons are from the question that the user answered, not the user's own.
+- `/btw` questions follow the prompts, as the user had asked for earlier.
+
+## Facts (2.1.358, old look)
+
+- The text column is the left padding of `.messagesContainer_`, so what isn't a row (dates, notices, the spinner) is in it too. The times are at a negative `left`.
+- Rows with a time: replies, thoughts, tool calls, everything drawn by the prompt component (also interruptions, messages from other agents and finished background tasks), fold rows, "Collapse" and running subagents. Rows that keep a bullet: the to-do list in Focus view, "+N more agents" and rows that failed to draw. "Idle…" and "Compacted" have neither, as upstream.
+- The time of a message is that of the transcript, which is when the CLI had all of it: for a tool call, about when it started to run. A message that is still being written shows when it started, so its time changes once.
+- The next row can have an earlier time than the one above it, for example a prompt that was sent while a tool call was being written.
+- Upstream's `<time>` is hidden, and with it the popup with the full date on hover. The date lines in the chat still say the day.
+- Beside a reply that starts with a `##` heading, the time is about 6px too high, as the bullet was.
+- "Explored" rows, which folded tool calls outside Focus view, can't appear anymore: the functions that group the messages return groups of one. So their patches were dropped.
+
+## Checking
+
+`webview-harness/` shows all of this. Compare the top of each `[data-pcc-time]` row's `::before` with the row's first text in several saved sessions, with and without Focus view. Its page doesn't set `--vscode-descriptionForeground`, without which rows without a status have a time in the text's color.

@@ -5,8 +5,8 @@ if its regex matches as many times as expected, that it adds CSS rules
 in the right place, that it does not write a JS file with a syntax
 error, that it patches the versions in parallel and shows how that goes,
 that it updates ~/bin/claude only if that is a symlink to an older
-version, and that its JS function that summarizes a tool call gives the
-text it should."""
+version, and that its JS functions that summarize a tool call and format
+a row's time give the text they should."""
 
 import importlib.machinery
 import importlib.util
@@ -554,6 +554,23 @@ def test_only_unused_signatures_of_saved_thoughts_are_shortened() -> None:
 	)
 	result = subprocess.run(["node", "-e", script], check=True, stdout=subprocess.PIPE, text=True)
 	assert json.loads(result.stdout) == [given, expected, expected]
+
+
+@needs_node
+def test_row_time() -> None:
+	"""A row must show the transcript's time of its message, or as long as there is none, when the
+	message started to arrive, in local time and on a 24-hour clock."""
+	messages = [
+		{"createdAt": 1767225903000, "timestamp": 1767232799000},
+		{"timestamp": 1767232799000},
+		{"createdAt": 1767254400000, "timestamp": 1767232799000},
+		None,
+	]
+	script = patcher.ROW_TIME + f"console.log(JSON.stringify({json.dumps(messages)}.map(pccTime)))"
+	result = subprocess.run(["node", "-e", script], check=True, stdout=subprocess.PIPE, text=True,
+	                        env={**os.environ, "TZ": "America/Los_Angeles"})
+	assert json.loads(result.stdout) == [
+		{"data-pcc-time": "16:05:03"}, {"data-pcc-time": "17:59:59"}, {"data-pcc-time": "00:00:00"}, None]
 
 
 @needs_node
