@@ -7,11 +7,11 @@ Reading:
 - A chat looks like an IRC log: `HH:MM:SS`, a vertical line, the text. The color of a time is that of the status, such as green for a tool call that succeeded.
 - Your prompts are easy to find: each is a line across the whole chat, blue in dark themes. They are shown in full, and don't stay pinned to the top.
 - In dark themes, each project has a random tiled background of its own, so that you can tell your windows apart. `/bg-new` picks another one, and `/bg-undo` goes back.
-- Code and tool output use your `editor.fontFamily` and `editor.fontSize`. Other text uses Inter Display, if you have it.
+- Code and tool output use your `editor.fontFamily` and `editor.fontSize`. Other text uses Inter Display, if it is installed on the computer that shows the VS Code window.
 - Inline code doesn't have a gray box around it, and paragraphs and tables have more space.
 - In Focus view, a row of folded tool calls says what the latest ones did, such as "Edit stations.py ▸ Run the tests", instead of only "2 tool calls".
 - Long commands wrap, and clipped output says how many lines are hidden.
-- A long chat keeps 2,400 rows instead of 600. When you reopen one, the messages from before a compaction load by themselves.
+- A long chat keeps 2,400 rows instead of 600. When you reopen one, messages from before a compaction load by themselves, up to the same number.
 
 Clicking and copying:
 
@@ -23,9 +23,9 @@ Clicking and copying:
 
 Status:
 
-- The input box shows how many tokens are in context, not only when the context is half full.
+- The input box always shows how many tokens are in context. The unpatched extension only shows a pie, once the context is half full.
 - A chat's tab has a spinning logo while Claude or a background task runs. After a turn, the chat says which background tasks are still running.
-- The number of thinking tokens is shown in full, and stays there when the thought ends.
+- While Claude thinks, you see every digit of the number of thinking tokens. Once the response has ended, its first thought shows the exact number for the whole response.
 
 Accounts and models:
 
@@ -36,7 +36,7 @@ NixOS:
 
 - The `claude` binary in the extension runs.
 
-To use it, you need Linux, Python 3.10 or newer, and `node` (on NixOS, also `patchelf`):
+To use it, you need Linux, Python 3.11 or newer, and `node` (on NixOS, also `patchelf`). With Remote SSH or WSL, run this on the Linux side:
 
 ```sh
 git clone https://github.com/ludios/patch-claude-code
@@ -46,10 +46,10 @@ patch-claude-code/patch-claude-code
 Then run "Developer: Reload Window" in VS Code.
 
 - Run the script again after every update of the extension. If an update has broken some of the patches, the script leaves them out and tells you which.
-- `patch-claude-code --undo` restores the original files.
-- The script only looks in `~/.vscode-server/extensions`, where VS Code puts extensions if you use Remote SSH or WSL. For a local VS Code, change `EXTENSIONS_ROOT` in the script to `~/.vscode/extensions`. This isn't tested.
-- Leave the setting `claudeCode.newLook` off, because most of the visual changes are only for the old look.
-- If you don't want one of the changes, delete its line from the list in `patterns()` in the script. (But `model picker` doesn't work without `claude account`.)
+- To go back to the original files, run `patch-claude-code/patch-claude-code --undo` and reload the window.
+- The script only looks in `~/.vscode-server/extensions`, where VS Code puts extensions if you use Remote SSH or WSL. For a local VS Code, change `.vscode-server` to `.vscode` in the script's `EXTENSIONS_ROOT`. This isn't tested.
+- Turn off the setting `claudeCode.newLook`, which a new installation of the extension can turn on by itself. Most of the visual changes are only for the old look.
+- If you don't want one of the changes, run the script with `--undo`, delete the change's line from the list in `patterns()`, and run the script again. (But `model picker` doesn't work without `claude account`.)
 - If `~/bin/claude` is a symlink to the `claude` of an older version of the extension, the script points it at the newest one.
 
-This repository also has [outbound-firewall](outbound-firewall), a hook for Claude Code. It blocks tool calls that could send your name, your email address or other strings of your choice to the internet, even if they are encoded. The top of the file says how to install it, and what it can't catch.
+This repository also has [outbound-firewall](outbound-firewall), a hook for Claude Code. It blocks tool calls that could send your name, your email address or other strings of your choice to the internet, even in many encodings. It needs Python 3.15. The top of the file says how to install it, and what it can't catch.
