@@ -39,6 +39,8 @@ What changes for the user:
 - The text of a pending AskUserQuestion prompt can be selected.
 - Copying from the chat gives markdown, or just the code if only code is selected.
 - A click on a commit ID shows that commit.
+- The up key in the input box brings back all slash commands, also those that the webview runs by
+  itself, such as /btw.
 - The input box can grow wide enough for its footer to fit on one row. The footer shows how many
   tokens are in context, and a click on its context pie shows the usage instead of compacting the
   conversation.
@@ -1703,6 +1705,82 @@ def input_width() -> Feature:
 	}
 
 
+# JS that remembers the slash commands that the webview ran by itself, such as /btw and /bg-new.
+# These don't become messages of the chat, and upstream's history of prompts consists of messages.
+#
+# - pccNoteCommand(text, isMessage) remembers that the user just ran the command `text`. It forgets
+#   when they ran the same text before, so that a repeated command is in the history only once. If
+#   isMessage is true, it does nothing else, because the chat has a message for the command.
+# - pccWithCommands(messages) returns the messages and the remembered commands, by time. A command
+#   has only those properties of a message that upstream's history reads.
+#
+# The commands are in the state that VS Code keeps for the tab, so they are still there after a
+# reload of the window. When upstream saves something there, it keeps what else is there.
+COMMAND_HISTORY = (
+	"\nvar pccVsCode;"
+	"function pccCommands(){return pccVsCode.getState()?.pccCommands??[]}"
+	"function pccNoteCommand(text,isMessage=false){"
+	"text=text.trim();"
+	"let commands=pccCommands().filter((command)=>command.text!==text);"
+	"if(!isMessage)commands.push({text,createdAt:Date.now()});"
+	"pccVsCode.setState({...pccVsCode.getState(),pccCommands:commands.slice(-100)})}"
+	"function pccWithCommands(messages){"
+	"let result=[...messages];"
+	"for(let{text,createdAt}of pccCommands()){"
+	"let before=result.findLastIndex((message)=>(message.createdAt??message.timestamp)<=createdAt);"
+	'result.splice(before+1,0,{type:"user",createdAt,content:[{content:{type:"text",text}}]})}'
+	"return result}\n"
+)
+
+
+def command_history() -> Feature:
+	"""Have the up key in the input box bring back every slash command. Upstream leaves out those that
+	the webview runs by itself."""
+	return {
+		"webview/index.js": [
+			# Add the commands that the webview ran to the history that the up and down keys go
+			# through (see COMMAND_HISTORY).
+			[
+				Pattern(r"\Z", lambda _: COMMAND_HISTORY),
+				Pattern(r"(?<==)(?=acquireVsCodeApi\(\))", "pccVsCode="),
+				Pattern((r"(?<=\(\)=>)(\[\.\.\.(ID)\.messages\.peek\(\),"
+				         r"\.\.\.\2\.heldPrompts\.peek\(\)\.map\(\((ID)\)=>\3\.message\),"
+				         r"\.\.\.\2\.queuedPrompts\?\.removed\.peek\(\)\?\?\[\]\])"),
+				        r"pccWithCommands(\1)"),
+
+				# Remember a command that the user sends, if the webview has an answer of its own to
+				# it. Otherwise the command becomes a message, either right away or, in the first
+				# branch, once Claude Code has started.
+				Pattern((r'(?P<head>\|\|(?P<answer>ID)\.kind==="plan"\)&&ID\.queuesCommands\(\)&&!ID\?\.earlyUuid\)\{)'
+				         r"(?P<hold>ID\(\),await ID\.holdCommand\((?P<text>ID),[^{};]*\);return\})"
+				         r"(?=if\((?P=answer)!==void 0\)\{)"),
+				        r"\g<head>pccNoteCommand(\g<text>,!0);\g<hold>"
+				        r"pccNoteCommand(\g<text>,\g<answer>===void 0);"),
+
+				# Remember a command that the user picks in a menu. Some of them are then sent like
+				# typed ones, and the pattern above forgets those that become messages.
+				Pattern(r"(executeCommand\((ID)\)\{)(?=let ID=this\.commandActions\.get\(\2\);)",
+				        r"\1let pccLabel=this.getCommand(\2)?.label;"
+				        r'if(pccLabel?.startsWith("/"))pccNoteCommand(pccLabel);'),
+
+				# Remember what the user typed if Enter picks an entry that isn't named like a
+				# command, such as "Status" for /status. Leave out what isn't the full name of a
+				# command. pccIsCommand looks in upstream's list of the commands that the webview
+				# runs by itself, and findCommandByLabel in the menu.
+				Pattern((r'(?=function ID\((ID),ID\)\{if\(!\1\.startsWith\("/"\)\)return;'
+				         r"let\{name:ID,args:ID\}=ID\(\1\),ID,ID=(ID)\.find\()"),
+				        r"function pccIsCommand(name){return \2.some(({names})=>names.includes(name))}"),
+				Pattern((r"(?P<head>(?P<input>ID)\.substring\(0,(?P<query>ID)\.start\)\.trim\(\)\.length>0\)\)\{[^{}]*\}else )"
+				         r"(?=ID\((?P=query)\),(?P<registry>ID\.commandRegistry)\.executeCommand\((?P<entry>ID)\.id\)\})"),
+				        r"\g<head>((pccTyped)=>{"
+				        r'if(!\g<entry>.label.startsWith("/")'
+				        r"&&(pccIsCommand(pccTyped.slice(1))||\g<registry>.findCommandByLabel(pccTyped)))"
+				        r"pccNoteCommand(pccTyped)})(\g<input>.slice(\g<query>.start,\g<query>.end)),"),
+			],
+		],
+	}
+
+
 def context_usage() -> Feature:
 	"""Show in the input footer how many tokens are in context, and open the usage instead of
 	compacting the conversation when the user clicks the context pie."""
@@ -2234,6 +2312,7 @@ def patterns() -> dict[str, dict[str, Patterns]]:
 		"commit links":     commit_links(),
 		"copied markdown":  copied_markdown(),
 		"input width":      input_width(),
+		"command history":  command_history(),
 		"context usage":    context_usage(),
 		"thinking tokens":  thinking_tokens(),
 		"claude account":   claude_account(),

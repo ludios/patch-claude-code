@@ -574,6 +574,31 @@ def test_row_time() -> None:
 
 
 @needs_node
+def test_command_history() -> None:
+	"""The commands that the webview ran must be among the messages by their times, each once, and
+	must not disturb what else is in the tab's state. The script runs the commands `ran`, each at a
+	time and with whether it became a message."""
+	ran = [
+		(5, "/first", False), (15, "/bg-new", False), (25, " /btw a  b ", False), (26, "/compact", False),
+		(26, "/compact", True), (35, "/bg-new", False), (35, "/status", False),
+	]
+	# The third message is older than the one before it, as when a prompt is sent during a tool call.
+	messages = [{"id": 1, "createdAt": 10, "timestamp": 99}, {"id": 2, "timestamp": 30}, {"id": 3, "createdAt": 20}]
+	script = (
+		patcher.COMMAND_HISTORY + "let state,log=[];"
+		"pccVsCode={getState:()=>state,setState:(value)=>{state=JSON.parse(JSON.stringify(value))}};"
+		f"let messages={json.dumps(messages)},"
+		"list=()=>log.push(pccWithCommands(messages).map(({id,content})=>id??content[0].content.text));"
+		"list();state={draft:'x'};"
+		f"for(let [time,text,isMessage] of {json.dumps(ran)}){{Date.now=()=>time;pccNoteCommand(text,isMessage)}}"
+		"list();log.push(state.draft,messages.length);console.log(JSON.stringify(log))"
+	)
+	result = subprocess.run(["node", "-e", script], check=True, stdout=subprocess.PIPE, text=True)
+	assert json.loads(result.stdout) == [
+		[1, 2, 3], ["/first", 1, 2, 3, "/btw a  b", "/bg-new", "/status"], "x", 3]
+
+
+@needs_node
 def test_a_call_is_summarized_again_only_if_its_input_or_the_directory_changes() -> None:
 	"""The script asks for the summary of the same call twice, then with another directory, with
 	another input, and twice with an input that can't be a key of the cache."""

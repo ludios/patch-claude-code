@@ -52,6 +52,15 @@ Verified on the extension versions named; re-check after big updates.
 - Upstream's message timestamps follow the CLI's `timeFormat` setting (in `~/.claude/settings.json`). In the old look, the patcher's times replace them, and are always HH:MM:SS. Check for a built-in setting before writing a patch.
 - The Sessions list opens tabs through `open_in_editor` → `claude-vscode.editor.open` with fullEditor=true, which sets `window.IS_FULL_EDITOR`: editor background instead of the sidebar's, hidden header title and buttons, and no automatic diff for Edit/Write prompts; saved per tab. The patcher makes those ordinary tabs (the user may want more session information in the header later). Reopen Closed Session, "Open in Primary Editor" and vscode:// links still open full-editor tabs.
 
+## Slash commands and the up key (2.1.358)
+
+- Upstream's up key goes through the chat's user messages. A command that is sent to the CLI (`/compact`, skills) is one. Commands that the webview runs by itself aren't: those in upstream's list with `names:["btw"]`, ours (`/bg-new`), and menu entries. On 2026-12-30, the user asked for these in the history too.
+- Enter on a typed command usually picks the menu entry that it matches, and that can have another name: "Status" for `/status`, "View help docs" for `/help`. The patcher then remembers what was typed, if it is a command's full name.
+- A repeated command is in the history only once, at its latest time, so that ten times `/bg-new` don't push the prompts away. Commands that are messages can repeat, as upstream has them.
+- The commands belong to the tab (VS Code's `setState`), not to the session. So they stay after a `/clear`, which empties upstream's history, and a chat that is reopened in another tab doesn't have them.
+- `/plan TEXT` gives two entries, because the webview sends TEXT as a prompt of its own.
+- To check this in `webview-harness/`, type with CDP's `Input.insertText` into `[contenteditable]`, press keys with `Input.dispatchKeyEvent`, and close each dialog before the next command. For a menu like the real one, answer `get_claude_state` with `commands`: `{name,description,argumentHint,builtin:true}`.
+
 ## Older messages (2.1.354)
 
 - The webview trims long chats, on reopening and live: past 600 rows, `h3e` drops older rows of each kind that is over its budget (prompts, replies and notices are one kind; tool calls and thoughts another, with a floor of 300). The "Show older messages" button shows only if rows of the first kind were dropped, so a turn with very many tool calls loses the older ones without a sign in the old look (a real chat kept 500 of 1,956 rows). And the button loads only what precedes one place, not the tool calls dropped after it.

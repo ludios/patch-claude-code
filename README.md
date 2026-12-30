@@ -13,12 +13,13 @@ Reading:
 - Long commands wrap, and clipped output says how many lines are hidden.
 - A long chat keeps 2,400 rows instead of 600. When you reopen one, messages from before a compaction load by themselves, up to the same number.
 
-Clicking and copying:
+Clicking, copying and typing:
 
 - Copying from a chat gives Markdown, or just the code if you select only code.
 - A click on a commit ID shows that commit in VS Code.
 - You can select the text of a question that Claude asks you.
 - A click on the context pie shows what is in the context, instead of compacting the conversation right away.
+- The up key in the input box brings back all slash commands. The unpatched extension leaves out many, such as `/btw` and `/status`.
 - Signing in shows you a URL, instead of opening your default browser.
 
 Status:
