@@ -508,6 +508,13 @@ def prompts() -> Feature:
 				""",
 			),
 
+			# Leave as much space below a prompt's attachments as above them, if the prompt doesn't
+			# have text. Upstream's 6px of padding is the space between them and the text.
+			add_rules(
+				after=".userMessageAttachments_HASH{...padding:0 0 6px}",
+				css=".userMessageAttachments_HASH:last-child { padding-bottom: 0 }",
+			),
+
 			# Make the questions in the "Side question" panel, which /btw opens, look like prompts:
 			# with the same colors and line height, and as wide as the panel. The panel is outside
 			# the element that sets the chat's line height.
