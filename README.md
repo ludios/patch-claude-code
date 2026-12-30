@@ -2,8 +2,6 @@ A script that patches the installed [Claude Code extension for VS Code](https://
 
 ![A chat that looks like an IRC log, with a time beside each row, blue lines for the prompts, and dark tiles in the background](README.chat.png)
 
-The script and its patches were written by LLMs, mostly Claude (Opus 5.5 and 5.6, Fable 5.2). Anthropic doesn't support this, so use it at your own risk.
-
 Reading:
 
 - A chat looks like an IRC log: `HH:MM:SS`, a vertical line, the text. The color of a time is that of the status, such as green for a tool call that succeeded.
