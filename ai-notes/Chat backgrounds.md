@@ -46,7 +46,8 @@ The layers didn't make a chat at the row limit measurably slower on the main thr
 
 ## Checking
 
-- With 16 candidates for each new background, the two most similar of 40 projects differ by 0.09 to 0.11 (`pattern_difference`, 8 runs), as opposed to 0.01 to 0.02 with one. A new background takes about 85 ms.
+- With 16 candidates for each new background, the two most similar of 40 projects differ by 0.09 to 0.11 (`pattern_difference`, 8 runs), as opposed to 0.01 to 0.02 with one. A new background takes about 0.1 s.
+- Chrome draws a tile that repeats on the screen at a lower resolution if it has more than about 2048 * 2048 screen pixels, so its edges get soft (seen at 175% in headless Chrome 159). Hooks and cells can have 8 times as many, so `draw` passes over tiles that are too large at 175%, the user's scale. To check this, the screenshot has to be larger than the tile in one direction: a tile that doesn't repeat is always sharp.
 - Over 3,000 draws, the lowest WCAG contrast of `#bbb` text was 6.9:1, and the median 8.8:1. On the stock `#181818` it is 9.25:1.
 - The pages of `webview-harness/` don't come from `getHtmlForWebview`, so set `--pcc-background` on `<html>` there.
 - For the commands themselves, use a real window; see "The whole extension in a real window" in `Checking patches without reloading VS Code.md`.

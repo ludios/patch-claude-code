@@ -32,6 +32,11 @@
 	// some of 40 projects would look almost the same.
 	const CANDIDATES = 16;
 
+	// The largest tile to choose, in square CSS pixels. Chrome blurs a repeated
+	// tile of more than 2048 * 2048 screen pixels, and this is as many of them
+	// at a display scale of 175%.
+	const LARGEST_TILE = (2048 / 1.75) ** 2;
+
 	// The webviews that are open, each with a chat or a list of sessions
 	const webviews = new Set();
 
@@ -60,6 +65,15 @@
 	}
 
 	/**
+	 * @param {object} pattern
+	 * @returns {number} the area of its tile, in square CSS pixels
+	 */
+	function tile_area(pattern) {
+		const {width, height} = tile_size(pattern);
+		return width * height;
+	}
+
+	/**
 	 * Give the project a new background: of some random patterns, the one that is
 	 * the least like any project's current background, including its own.
 	 */
@@ -70,7 +84,9 @@
 		let best;
 		let pattern = DEFAULT_PATTERN;
 		for (let i = 0; i < CANDIDATES; i++) {
-			pattern = random_pattern(pattern, {mood: MOOD});
+			do
+				pattern = random_pattern(pattern, {mood: MOOD});
+			while (tile_area(pattern) > LARGEST_TILE);
 			const distance = Math.min(...taken.map((other) => pattern_difference(pattern, other)));
 			if (!best || distance > best.distance)
 				best = {pattern, distance};

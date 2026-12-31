@@ -103,6 +103,15 @@ def test_a_new_background_shows_in_all_open_chats(tmp_path: Path) -> None:
 	assert len(file_of(tmp_path, "/w").read_text().splitlines()) == 3
 
 
+def test_new_backgrounds_have_tiles_that_chrome_draws_sharply(tmp_path: Path) -> None:
+	"""At 175%, Chrome blurs repeated tiles of more than 2048 * 2048 screen pixels.
+	Without the limit, about one background in six would have such a tile."""
+	[values], _ = run_window(tmp_path, "/w", ("open",), *[("renew",)] * 30)
+	sizes = [re.search(r" / ([\d.]+)px ([\d.]+)px$", value) for value in values]
+	assert len(sizes) == 31
+	assert all(float(size[1]) * 1.75 * float(size[2]) * 1.75 <= 2048 * 2048 for size in sizes)
+
+
 def test_undo_goes_back_one_background_at_a_time(tmp_path: Path) -> None:
 	"""It also works in a window that is opened later, and nothing is lost from the file."""
 	[one, two], _ = run_window(tmp_path, "/w", ("open",), ("open",), ("renew",), ("renew",), ("undo",))
