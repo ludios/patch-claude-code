@@ -2101,7 +2101,7 @@ TASKS_LABEL = (
 
 def background_tasks() -> Feature:
 	"""Show in a chat's tab that its session or a background task runs, and in its spinner row which
-	background tasks run. Make "Run in background" a button."""
+	background tasks run."""
 	return {
 		"webview/index.css": [
 			# Pulse the running dot in the input footer's Agents pill, unless the system or VS Code
@@ -2131,33 +2131,6 @@ def background_tasks() -> Feature:
 				[data-pcc-tasks] > * > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 				[data-pcc-tasks]:hover > * > :nth-child(2) { text-decoration: underline }
 			"""),
-
-			# Make "Run in background", below a running command or agent, look like a button, and
-			# only as wide as its text. Upstream shows it as gray text, and in Focus view, a click
-			# anywhere on its line runs it.
-			#
-			# The colors are those of the "Show older messages" button, except on hover. That button
-			# gets brighter then, which doesn't show on a black or white background. The class is cardLine below
-			# a tool call, and focusRow below a fold row. Other lines with these classes don't have
-			# the role "button". The && doubles the selector, to win over the rule that underlines
-			# the text on hover.
-			add_rules(
-				after=".focusRow_HASH{position:relative}",
-				css="""
-					:is(.cardLine_HASH, .focusRow_HASH) > [role=button] {
-						width: fit-content;
-						margin-block: 4px;
-						border: 1px solid var(--app-transparent-inner-border);
-						border-radius: 4px;
-						padding: 2px 8px;
-						background: var(--app-input-background);
-						color: var(--app-primary-foreground);
-						opacity: 1;
-						&:hover { border-color: var(--app-secondary-foreground) }
-						&&:hover > * { text-decoration: none }
-					}
-				""",
-			),
 		],
 		"webview/index.js": [
 			# Show that background tasks are running, in the tab's icon and in the chat's spinner
@@ -2255,6 +2228,44 @@ def background_tasks() -> Feature:
 				Pattern(r'\{(?=pending:"claude-logo-pending\.svg")',
 				        '{running:"' + RUNNING_ICON + '",'),
 			],
+		],
+	}
+
+
+def backgrounding() -> Feature:
+	"""Make "Run in background", below a running command or agent, look like a button, and have only
+	a click on that button move the command or agent to the background."""
+	return {
+		"webview/index.css": [
+			# Give the button a border and a background, and make it only as wide as its text and
+			# padding. In Focus view, upstream's is as wide as the row.
+			#
+			# The button is a child of the row, and has the role "button". The row has the class
+			# cardLine below a tool call, and focusRow below a fold row. Other rows with these
+			# classes don't have such a child. The regex takes the rules of both classes, so that
+			# it doesn't match if an update moves one of them to another CSS module.
+			#
+			# The colors are those of the "Show older messages" button, except on hover. That button
+			# gets brighter then, which doesn't show on a black or white background.
+			#
+			# The && doubles the selector, to win over the rule that underlines the text on hover.
+			add_rules(
+				after=".cardLine_HASH{...}.focusRow_HASH{...}",
+				css="""
+					:is(.cardLine_HASH, .focusRow_HASH) > [role=button] {
+						width: fit-content;
+						margin-block: 4px;
+						border: 1px solid var(--app-transparent-inner-border);
+						border-radius: 4px;
+						padding: 2px 8px;
+						background: var(--app-input-background);
+						color: var(--app-primary-foreground);
+						opacity: 1;
+						&:hover { border-color: var(--app-secondary-foreground) }
+						&&:hover > * { text-decoration: none }
+					}
+				""",
+			),
 		],
 	}
 
@@ -2365,6 +2376,7 @@ def patterns() -> dict[str, dict[str, Patterns]]:
 		"claude account":   claude_account(),
 		"model picker":     model_picker(),
 		"background tasks": background_tasks(),
+		"backgrounding":    backgrounding(),
 		"session tabs":     session_tabs(),
 		"saved thoughts":   saved_thoughts(),
 		"sign-in":          sign_in(),
