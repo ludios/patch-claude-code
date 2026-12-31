@@ -2136,7 +2136,8 @@ def background_tasks() -> Feature:
 			# only as wide as its text. Upstream shows it as gray text, and in Focus view, a click
 			# anywhere on its line runs it.
 			#
-			# The colors are those of the "Show older messages" button. The class is cardLine below
+			# The colors are those of the "Show older messages" button, except on hover. That button
+			# gets brighter then, which doesn't show on a black or white background. The class is cardLine below
 			# a tool call, and focusRow below a fold row. Other lines with these classes don't have
 			# the role "button". The && doubles the selector, to win over the rule that underlines
 			# the text on hover.
@@ -2152,8 +2153,7 @@ def background_tasks() -> Feature:
 						background: var(--app-input-background);
 						color: var(--app-primary-foreground);
 						opacity: 1;
-						&:hover { filter: brightness(1.1) }
-						.vscode-light &:hover { filter: brightness(.95) }
+						&:hover { border-color: var(--app-secondary-foreground) }
 						&&:hover > * { text-decoration: none }
 					}
 				""",
