@@ -1189,7 +1189,8 @@ function contrast(p) {
 	const colors = period_colors(p).map((run) => run.map(to_gamut));
 	const color_at = (k, j) => colors[shade_index(p, k, j)][period_index(p, k, j)];
 	const across = [];
-	for (let j = 0; j < 24; j++) for (let k = mod(j, 2); k < 24; k += 2) across.push(color_difference(color_at(k, j), color_at(k + 1, j + 1)), color_difference(color_at(k, j), color_at(k - 1, j + 1)));
+	const columns = p.layout === "cells" ? 2 * layout_tile_size(p).width / p.size : 24;
+	for (let j = 0; j < 24; j++) for (let k = mod(j, 2); k < columns; k += 2) across.push(color_difference(color_at(k, j), color_at(k + 1, j + 1)), color_difference(color_at(k, j), color_at(k - 1, j + 1)));
 	const line = from_hex(p.line_color);
 	const lines = p.line_width > 0 ? p.line_opacity * mean(colors.flat().map((under) => color_difference(line, under))) : 0;
 	return {
@@ -1228,8 +1229,8 @@ function average_color(p) {
 }
 /** What tells a pattern's shapes from those of others, roughly. One color looks the same in every layout, so only its strapwork, or the lack of one, counts. */
 function figure(p) {
-	if (!is_flat(p)) return p.layout;
-	return p.strapwork === 0 ? "plain" : "strapwork";
+	if (period(p) > 1) return p.layout;
+	return p.strapwork === 0 || p.checker === 0 ? "plain" : "strapwork";
 }
 /** How different two patterns look, roughly: their average colors, their figures and the scale of their diamonds. */
 function pattern_difference(a, b) {
