@@ -2152,8 +2152,6 @@ def background_tasks() -> Feature:
 						background: var(--app-input-background);
 						color: var(--app-primary-foreground);
 						opacity: 1;
-						cursor: pointer;
-						user-select: none;
 						&:hover { filter: brightness(1.1) }
 						.vscode-light &:hover { filter: brightness(.95) }
 						&&:hover > * { text-decoration: none }
