@@ -5,7 +5,7 @@ The user looks at about 40 projects all day, and found the same dark gray in all
 ## Where things are
 
 - What counts as dark and quiet is in diamond-maker, not here: the mood `slate` in its `src/lib/random.ts`, and "Randomize" in its `ai-notes/Choosing the color model.md`. To change the taste of the backgrounds, change that mood, then run `node build-diamond-maker.mjs` here and commit the new `diamond-maker.js`.
-- The bundle is checked in because the repo has to work without a checkout of diamond-maker. It is unminified, so that a diff of it can be read. It is bundled for node, because the browser build also contained ayy's inspector (65 KB instead of 39).
+- The bundle is checked in because the repo has to work without a checkout of diamond-maker. It is unminified, so that a diff of it can be read. It is bundled for node, because the browser build also contained ayy's inspector, which is 26 KB.
 - A mod (Claude Code's plugin API) can't do this: its themes have a `backdrop`, but editors don't draw it (`look.md` of the plugin-authoring skill, 2.1.358).
 
 ## How it reaches the page (2.1.358)
@@ -46,7 +46,7 @@ The layers didn't make a chat at the row limit measurably slower on the main thr
 
 ## Checking
 
-- With 16 candidates for each new background, the two most similar of 40 projects differ by 0.077 (`pattern_difference`), as opposed to 0.008 with one. A new background takes about 75 ms.
-- Over 3,000 draws, the lowest WCAG contrast of `#bbb` text was 6.8:1, and the median 8.4:1. On the stock `#181818` it is 9.25:1.
+- With 16 candidates for each new background, the two most similar of 40 projects differ by 0.09 to 0.11 (`pattern_difference`, 8 runs), as opposed to 0.01 to 0.02 with one. A new background takes about 85 ms.
+- Over 3,000 draws, the lowest WCAG contrast of `#bbb` text was 6.9:1, and the median 8.8:1. On the stock `#181818` it is 9.25:1.
 - The pages of `webview-harness/` don't come from `getHtmlForWebview`, so set `--pcc-background` on `<html>` there.
 - For the commands themselves, use a real window; see "The whole extension in a real window" in `Checking patches without reloading VS Code.md`.

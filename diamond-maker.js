@@ -868,6 +868,9 @@ var MOOD_RANGES = {
 			layouts: [
 				"rings",
 				"squares",
+				"hooks",
+				"cells",
+				"weave",
 				"scatter"
 			]
 		}
@@ -1158,7 +1161,7 @@ function draw_pattern(mood, keep, dice) {
 	const straps = shades && suits_strapwork({
 		stops,
 		sweep
-	}, layout) && !mood.light_text && dice.chance(.5);
+	}, layout) && dice.chance(.5);
 	const checker = shades ? dice.between(straps ? [.04, .12] : [.02, flat ? .08 : .1]) : 0;
 	return {
 		size,
@@ -1223,9 +1226,14 @@ function average_color(p) {
 		h: Math.atan2(y, x) * 180 / Math.PI
 	};
 }
-/** How different two patterns look, roughly: their average colors, their layouts and the scale of their diamonds. */
+/** What tells a pattern's shapes from those of others, roughly. One color looks the same in every layout, so only its strapwork, or the lack of one, counts. */
+function figure(p) {
+	if (!is_flat(p)) return p.layout;
+	return p.strapwork === 0 ? "plain" : "strapwork";
+}
+/** How different two patterns look, roughly: their average colors, their figures and the scale of their diamonds. */
 function pattern_difference(a, b) {
-	return color_difference(average_color(a), average_color(b)) + (a.layout === b.layout ? 0 : .15) + .15 * Math.min(1, Math.abs(Math.log2(a.size / b.size)));
+	return color_difference(average_color(a), average_color(b)) + (figure(a) === figure(b) ? 0 : .15) + .15 * Math.min(1, Math.abs(Math.log2(a.size / b.size)));
 }
 /**
 * Draws until a few draws are good, and takes the one of them least like `unlike`. Kept colors
