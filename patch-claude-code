@@ -52,6 +52,7 @@ What changes for the user:
   with the choices, which also says which accounts have Mythos.
 - A chat's tab has a spinning logo while its session or a background task runs. After a turn, a
   spinner says how many background tasks still run, and names those that have a description.
+- "Run in background", below a running command or agent, is a button instead of a line of text.
 - The Sessions list opens ordinary chat tabs.
 - A chat with many thoughts reopens with less data to load.
 - Signing in to Claude Code doesn't open a browser, except through some gateways.
@@ -2100,7 +2101,7 @@ TASKS_LABEL = (
 
 def background_tasks() -> Feature:
 	"""Show in a chat's tab that its session or a background task runs, and in its spinner row which
-	background tasks run."""
+	background tasks run. Make "Run in background" a button."""
 	return {
 		"webview/index.css": [
 			# Pulse the running dot in the input footer's Agents pill, unless the system or VS Code
@@ -2130,6 +2131,35 @@ def background_tasks() -> Feature:
 				[data-pcc-tasks] > * > :nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 				[data-pcc-tasks]:hover > * > :nth-child(2) { text-decoration: underline }
 			"""),
+
+			# Make "Run in background", below a running command or agent, look like a button, and
+			# only as wide as its text. Upstream shows it as gray text, and in Focus view, a click
+			# anywhere on its line runs it.
+			#
+			# The colors are those of the "Show older messages" button. The class is cardLine below
+			# a tool call, and focusRow below a fold row. Other lines with these classes don't have
+			# the role "button". The && doubles the selector, to win over the rule that underlines
+			# the text on hover.
+			add_rules(
+				after=".focusRow_HASH{position:relative}",
+				css="""
+					:is(.cardLine_HASH, .focusRow_HASH) > [role=button] {
+						width: fit-content;
+						margin-block: 4px;
+						border: 1px solid var(--app-transparent-inner-border);
+						border-radius: 4px;
+						padding: 2px 8px;
+						background: var(--app-input-background);
+						color: var(--app-primary-foreground);
+						opacity: 1;
+						cursor: pointer;
+						user-select: none;
+						&:hover { filter: brightness(1.1) }
+						.vscode-light &:hover { filter: brightness(.95) }
+						&&:hover > * { text-decoration: none }
+					}
+				""",
+			),
 		],
 		"webview/index.js": [
 			# Show that background tasks are running, in the tab's icon and in the chat's spinner

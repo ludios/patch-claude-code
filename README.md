@@ -19,6 +19,7 @@ Clicking, copying and typing:
 - A click on a commit ID shows that commit in VS Code.
 - You can select the text of a question that Claude asks you.
 - A click on the context pie shows what is in the context, instead of compacting the conversation right away.
+- "Run in background", below a running command, is a button. In Focus view of the unpatched extension, a click anywhere beside the text runs it too.
 - The up key in the input box brings back all slash commands. The unpatched extension leaves out many, such as `/btw` and `/status`.
 - Signing in shows you a URL, instead of opening your default browser.
 
