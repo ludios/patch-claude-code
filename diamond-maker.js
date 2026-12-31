@@ -243,6 +243,14 @@ function color_difference(a, b) {
 function mod(n, m) {
 	return (n % m + m) % m;
 }
+/** The smallest positive whole number that both `n` and `m` divide; they must be positive whole numbers too. */
+function least_common_multiple(n, m) {
+	A.gt(n, 0);
+	A.gt(m, 0);
+	let [greatest_common_divisor, rest] = [n, m];
+	while (rest !== 0) [greatest_common_divisor, rest] = [rest, greatest_common_divisor % rest];
+	return n / greatest_common_divisor * m;
+}
 /**
 * `n` rounded to the nearest multiple of `step`: a computed value should read back as one the
 * controls could have made.
@@ -343,6 +351,9 @@ var LAYOUTS = [
 	"rings",
 	"squares",
 	"zigzag",
+	"hooks",
+	"cells",
+	"weave",
 	"scatter"
 ];
 var REPEATS = ["cycle", "bounce"];
@@ -400,6 +411,10 @@ var LIMITS = {
 	checker: {
 		min: -.5,
 		max: .5
+	},
+	strapwork: {
+		min: 0,
+		max: 511
 	}
 };
 /** The gray ground of the site this tool grew out of, with its 5% black hairlines. */
@@ -419,13 +434,17 @@ var DEFAULT_PATTERN = {
 	repeat: "cycle",
 	reverse: false,
 	offset: 0,
-	checker: 0
+	checker: 0,
+	strapwork: 0
 };
 /** Throws unless every field is within its bounds and of the right shape. */
 function check_pattern(p) {
 	A(Number.isInteger(p.size) && p.size >= LIMITS.size.min && p.size <= LIMITS.size.max, `size out of bounds: ${p.size}`);
 	A(Number.isInteger(p.width) && p.width >= LIMITS.width.min && p.width <= LIMITS.width.max, `width out of bounds: ${p.width}`);
 	A(Number.isInteger(p.offset), `offset not an integer: ${p.offset}`);
+	A(Number.isInteger(p.strapwork), `strapwork is not an integer: ${p.strapwork}`);
+	A.gte(p.strapwork, LIMITS.strapwork.min);
+	A.lte(p.strapwork, LIMITS.strapwork.max);
 	A(p.stops.length >= LIMITS.stops.min && p.stops.length <= LIMITS.stops.max, `${p.stops.length} stops`);
 	A(p.sweep >= LIMITS.sweep.min && p.sweep <= LIMITS.sweep.max, `sweep out of bounds: ${p.sweep}`);
 }
@@ -435,7 +454,7 @@ function period(p) {
 	return p.repeat === "cycle" ? p.width : 2 * p.width - 2;
 }
 /**
-* How many steps the folded layouts (the rings, the squares and the zigzag) go before they turn
+* How many steps the folded layouts (the rings, the squares and the zigzags) go before they turn
 * around: to the ramp's last color when it turns back there, and once around to the first when
 * it starts over, so that a ramp that closes on itself has no edge at the fold.
 */
@@ -446,6 +465,30 @@ function fold_length(p) {
 function fold(x, n) {
 	const r = mod(x, 2 * n);
 	return Math.min(r, 2 * n - r);
+}
+/**
+* Which of the hooked zigzags the diamond centered at (k, j) half-sizes belongs to, counted down
+* the page. Each is two diamonds deep, and trades a diamond with its neighbors at every turn: at
+* the bottom of a valley, its upper diamond goes to the zigzag above, and at a peak, its lower
+* one goes to the zigzag below.
+* @param slope How many diamonds a zigzag goes up or down before it turns; at least 2, or the traded diamonds meet.
+*/
+function hooked_zigzag(k, j, slope) {
+	const row = (j + fold(k, slope)) / 2;
+	const band = Math.floor(row / 2);
+	const upper = mod(row, 2) === 0;
+	const along = mod(k, 2 * slope);
+	if (along === 0 && upper) return band - 1;
+	if (along === slope && !upper) return band + 1;
+	return band;
+}
+/**
+* How many diamonds a cell has along each of its sides; odd, so that it has a middle. A cell shows
+* about a third of a short ramp, so that it stands out from its neighbors and the ramp still runs
+* on from cell to cell. With a long ramp it stops growing, at 9 diamonds, and shows less of it.
+*/
+function cell_side(p) {
+	return 2 * Math.min(4, Math.max(1, Math.round(p.width / 3))) + 1;
 }
 /** The side of the square that the scattered layout repeats in, in diamonds. */
 var SCATTER_SIDE = 12;
@@ -470,6 +513,21 @@ function layout_position(p, k, j) {
 		case "rings": return (fold(k, n) + fold(j, n)) / 2;
 		case "squares": return Math.max(fold(k, n), fold(j, n));
 		case "zigzag": return (j + fold(k, n)) / 2;
+		case "hooks": return hooked_zigzag(k, j, n + 1);
+		case "cells": {
+			const side = cell_side(p);
+			const a = (k + j) / 2;
+			const b = (k - j) / 2;
+			const u = Math.round(a / side);
+			const v = Math.round(b / side);
+			return Math.max(Math.abs(a - u * side), Math.abs(b - v * side)) + u + v;
+		}
+		case "weave": {
+			const side = period(p);
+			const a = (k + j) / 2;
+			const b = (k - j) / 2;
+			return mod(Math.floor(a / side) + Math.floor(b / side), 2) === 0 ? a : b;
+		}
 		case "scatter": return hash(mod(k, 24), mod(j, 24), p.width) % period(p);
 	}
 }
@@ -497,9 +555,36 @@ function period_index(p, k, j) {
 	return mod((p.reverse ? -i : i) + p.offset, period(p));
 }
 /**
-* The colors of one whole period of the ramp, out and, if it turns back, back again, for each
-* parity of diamond: grid-centered first, corner-centered second. The checker is what sets the
-* two apart; the parities alternate along every row and diagonal.
+* How far apart the mirrors are that the strapwork repeats by, in half-sizes; so it repeats after
+* as many diamonds. It has to be even, or the mirrors would swap the shades of the grid-centered
+* diamonds. With 6, a strapwork is only nine choices, so a test can look at every one there is.
+*/
+var STRAPWORK_SIDE = 6;
+/**
+* Which of its step's two shades the diamond centered at (k, j) half-sizes has: an index into
+* `period_colors`.
+*
+* In a checkerboard, grid-centered diamonds have the first and corner-centered ones the second,
+* and the two alternate along every row and diagonal.
+*
+* In strapwork, the grid-centered diamonds alternate among themselves. So each corner-centered
+* one touches two of either shade, across from each other, and takes the shade of one pair or the
+* other, which it joins into a strap. The four diamonds around a corner are then never all alike:
+* whatever the choices, every strap and every gap is exactly one diamond wide. This is the rule
+* of the "Kufi modules" in Sarhangi, Jablan and Sazdanovic, "Modularity in Medieval Persian
+* Mosaics" (Bridges 2004).
+*/
+function shade_index(p, k, j) {
+	const grid_centered = mod(k, 2) === 0;
+	if (p.strapwork === 0) return grid_centered ? 0 : 1;
+	if (grid_centered) return mod((k + j) / 2, 2) === 0 ? 0 : 1;
+	const column = (fold(k, STRAPWORK_SIDE) - 1) / 2;
+	const row = (fold(j, STRAPWORK_SIDE) - 1) / 2;
+	return (p.strapwork >> 3 * row + column & 1) === 0 ? 0 : 1;
+}
+/**
+* The colors of one whole period of the ramp, out and, if it turns back, back again, in each of
+* the two shades that the checker sets apart. The first is the darker one for a positive checker.
 */
 function period_colors(p) {
 	const out = ramp_colors(p);
@@ -514,8 +599,8 @@ function period_colors(p) {
 	return [shaded(-.5 * p.checker), shaded(.5 * p.checker)];
 }
 /**
-* The smallest rectangle, in px, that repeats the pattern without a seam. (For the scattered
-* layout, chance could make a smaller one do; this is the one it is made with.)
+* The smallest rectangle, in px, that repeats the steps of the diamonds without a seam. (For the
+* scattered layout, chance could make a smaller one do; this is the one it is made with.)
 *
 * A shift by one period along a gradient must also be a translation of the lattice onto itself,
 * which (m * size, n * size) is for any integers and ((m + 1/2) * size, (n + 1/2) * size) is too.
@@ -523,9 +608,13 @@ function period_colors(p) {
 * is even, and two periods when it is odd. Along a diagonal they are `period` half-sizes each
 * way, which no rectangle's side matches, so the tile is a `period`-size square: its sides shift
 * the diagonal position by whole periods. A fold comes back around after `2 * fold_length`
-* half-sizes, and a zigzag's bands step once every two half-sizes down.
+* half-sizes, and a zigzag's bands step once every two half-sizes down, or every four if hooked.
+* The cells of a column are all alike, and each cell is two steps ahead of the next one to its
+* left in the same row, so half a period of cells is enough when the period is even. A shift by
+* one period along a row or a column passes a block of the weave along both diagonals, and so
+* lands on a block that runs the same way.
 */
-function tile_size(p) {
+function layout_tile_size(p) {
 	const n = period(p);
 	const along = n % 2 === 0 ? n * p.size / 2 : n * p.size;
 	const folds = fold_length(p) * p.size;
@@ -556,11 +645,39 @@ function tile_size(p) {
 			width: folds,
 			height: n * p.size
 		};
+		case "hooks": return {
+			width: folds + p.size,
+			height: 2 * n * p.size
+		};
+		case "cells": return {
+			width: cell_side(p) * along,
+			height: cell_side(p) * p.size
+		};
+		case "weave": return {
+			width: n * p.size,
+			height: n * p.size
+		};
 		case "scatter": return {
 			width: SCATTER_SIDE * p.size,
 			height: SCATTER_SIDE * p.size
 		};
 	}
+}
+/**
+* The rectangle, in px, that repeats the pattern without a seam: the layout's own, or as many of
+* those as it takes for a strapwork to come back around too. A checkerboard fits every layout.
+*/
+function tile_size(p) {
+	const { width, height } = layout_tile_size(p);
+	if (p.strapwork === 0 || p.checker === 0) return {
+		width,
+		height
+	};
+	const strapwork = STRAPWORK_SIDE * p.size;
+	return {
+		width: least_common_multiple(width, strapwork),
+		height: least_common_multiple(height, strapwork)
+	};
 }
 /** A coordinate for SVG: at most two decimals, no trailing zeros. */
 function num(n) {
@@ -569,11 +686,14 @@ function num(n) {
 /**
 * The SVG for one tile: every diamond touching it, filled, under the hairlines. Shapes run past
 * the tile's edges and are clipped by its viewport, so that neighboring tiles continue them.
+* @param area The size in px of the part to draw, from the top left, if not all of the tile; whole diamonds each way.
 */
-function tile_svg(p) {
+function tile_svg(p, area = tile_size(p)) {
 	check_pattern(p);
-	const { width, height } = tile_size(p);
+	const { width, height } = area;
 	const s = p.size;
+	A.eq(width % s, 0);
+	A.eq(height % s, 0);
 	const half = s / 2;
 	const colors = period_colors(p).map((run) => run.map(to_hex));
 	const parts = [`<rect width="${width}" height="${height}" fill="${to_hex(p.stops[0])}"/>`];
@@ -581,7 +701,7 @@ function tile_svg(p) {
 		const arm = half + reach;
 		const diamonds = /* @__PURE__ */ new Map();
 		for (let j = -parity; j <= 2 * height / s + parity; j += 2) for (let k = -parity; k <= 2 * width / s + parity; k += 2) {
-			const hex = colors[parity][period_index(p, k, j)];
+			const hex = colors[shade_index(p, k, j)][period_index(p, k, j)];
 			const paths = diamonds.get(hex) ?? [];
 			paths.push(`M${num(k * half - arm)} ${num(j * half)}l${num(arm)} -${num(arm)} ${num(arm)} ${num(arm)} -${num(arm)} ${num(arm)}z`);
 			diamonds.set(hex, paths);
@@ -635,6 +755,7 @@ function encode_pattern(p) {
 		ch: String(p.checker)
 	});
 	if (p.reverse) q.set("rv", "1");
+	if (p.strapwork !== 0) q.set("st", String(p.strapwork));
 	return q.toString();
 }
 /**
@@ -698,7 +819,8 @@ function decode_pattern(query) {
 		repeat: choice("r", REPEATS, d.repeat),
 		reverse: q.get("rv") === "1",
 		offset: number("o", d.offset, LIMITS.offset, true),
-		checker: number("ch", d.checker, LIMITS.checker)
+		checker: number("ch", d.checker, LIMITS.checker),
+		strapwork: number("st", d.strapwork, LIMITS.strapwork, true)
 	};
 }
 // ../../websites/diamond-maker/src/lib/random.ts
@@ -924,16 +1046,33 @@ var LAYOUT_WEIGHTS = {
 	diagonal_up: 1,
 	rings: 3,
 	squares: 2,
-	zigzag: 3,
+	zigzag: 2,
+	hooks: 2,
+	cells: 3,
+	weave: 2.5,
 	scatter: 2.5
 };
-/** The layouts whose figure is many diamonds across both ways, so that it wants fewer steps and smaller diamonds than a gradient does. */
-var FIGURES = /* @__PURE__ */ new Set([
-	"rings",
-	"squares",
-	"zigzag",
-	"scatter"
-]);
+/**
+* The layouts whose figure is many diamonds across both ways, so that it wants fewer steps and
+* smaller diamonds than a gradient does; with the most steps for each. A block of the weave is as
+* wide as the whole period, which is nearly twice the steps when the ramp turns back.
+*/
+var FIGURES = {
+	rings: 10,
+	squares: 10,
+	zigzag: 10,
+	hooks: 10,
+	cells: 10,
+	weave: 6,
+	scatter: 10
+};
+/**
+* Whether a strapwork goes well with a ramp in a layout. It is a figure itself: it suits one
+* color or a gradient along a line, and gets lost in another figure.
+*/
+function suits_strapwork(ramp, layout) {
+	return is_flat(ramp) || !(layout in FIGURES);
+}
 /**
 * A palette that has every kept color in its place and new ones, which go with them, in between.
 * @param keep As `random_pattern` has it, with at least one color.
@@ -1009,12 +1148,18 @@ function draw_pattern(mood, keep, dice) {
 		stops: [pinned ? keep[0] : seed],
 		sweep: 0
 	} : ramp;
-	const size = Math.round(dice.by_ratio(mood.light_text?.size ?? (FIGURES.has(layout) ? [14, 80] : [14, 130])));
-	const most = FIGURES.has(layout) ? 10 : stops.length === 1 ? 24 : 16;
-	const checker = is_flat({
+	const size = Math.round(dice.by_ratio(mood.light_text?.size ?? (layout in FIGURES ? [14, 80] : [14, 130])));
+	const most = FIGURES[layout] ?? (stops.length === 1 ? 24 : 16);
+	const flat = is_flat({
 		stops,
 		sweep
-	}) ? dice.between([.02, .08]) : dice.chance(.35) ? dice.between([.02, .1]) : 0;
+	});
+	const shades = flat || dice.chance(.35);
+	const straps = shades && suits_strapwork({
+		stops,
+		sweep
+	}, layout) && !mood.light_text && dice.chance(.5);
+	const checker = shades ? dice.between(straps ? [.04, .12] : [.02, flat ? .08 : .1]) : 0;
 	return {
 		size,
 		...draw_lines(stops, size, mood, dice),
@@ -1028,7 +1173,8 @@ function draw_pattern(mood, keep, dice) {
 		}) ? .8 : .25) ? "cycle" : "bounce",
 		reverse: dice.chance(.5),
 		offset: 0,
-		checker: stepped(checker, .005) * (checker > 0 && dice.chance(.5) ? -1 : 1)
+		checker: stepped(checker, .005) * (checker > 0 && dice.chance(.5) ? -1 : 1),
+		strapwork: straps ? dice.whole(1, LIMITS.strapwork.max) : 0
 	};
 }
 /** The mean of some numbers, at least one. */
@@ -1038,7 +1184,7 @@ function mean(numbers) {
 /** How much neighboring diamonds differ, on average and at most, and how much the lines differ from what they lie on, on average; all as `color_difference`s. */
 function contrast(p) {
 	const colors = period_colors(p).map((run) => run.map(to_gamut));
-	const color_at = (k, j) => colors[mod(k, 2)][period_index(p, k, j)];
+	const color_at = (k, j) => colors[shade_index(p, k, j)][period_index(p, k, j)];
 	const across = [];
 	for (let j = 0; j < 24; j++) for (let k = mod(j, 2); k < 24; k += 2) across.push(color_difference(color_at(k, j), color_at(k + 1, j + 1)), color_difference(color_at(k, j), color_at(k - 1, j + 1)));
 	const line = from_hex(p.line_color);
@@ -1055,11 +1201,12 @@ function lightest(p) {
 	const line = p.line_width > 0 ? p.line_opacity * (from_hex(p.line_color).l - diamond) : 0;
 	return diamond + Math.max(0, line);
 }
-/** How much too faint, too loud and too light for its mood a pattern is, all added up; 0 when it is good. */
+/** How much too faint, too loud and too light for its mood a pattern is, all added up, and 1 more for a strapwork that doesn't suit it; 0 when it is good. */
 function fault(p, { loudest, light_text }) {
 	const { diamonds, strongest, lines } = contrast(p);
 	const faults = [FAINTEST - diamonds - lines, diamonds - loudest];
 	if (light_text) faults.push(lines - loudest, strongest - light_text.strongest, lightest(p) - light_text.lightest);
+	if (p.strapwork !== 0 && !suits_strapwork(p, p.layout)) faults.push(1);
 	return faults.reduce((sum, by) => sum + Math.max(0, by), 0);
 }
 /** The average color of a pattern's diamonds, any checker aside. */
