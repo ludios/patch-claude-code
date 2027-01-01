@@ -17,7 +17,7 @@ SCRIPT  = Path(__file__).resolve().with_name("claude-account.js")
 PATCHER = SCRIPT.with_name("patch-claude-code")
 
 ADD    = "$(add) Add an account…"
-SWITCH = "$(arrow-swap) Switch all folders of an account to another one…"
+SWITCH = "$(arrow-swap) Set all folders using an account to use another…"
 
 HARNESS = """
 const fs = require("fs");

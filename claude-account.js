@@ -50,7 +50,7 @@
 
 	// Labels in the list of accounts. A name can't look like them.
 	const ADD = "$(add) Add an account…";
-	const SWITCH = "$(arrow-swap) Switch all folders of an account to another one…";
+	const SWITCH = "$(arrow-swap) Set all folders using an account to use another…";
 
 	// What an account doesn't share, besides the entries that start with a
 	// dot: the backups of its .claude.json, which claude.ai connectors it
@@ -238,10 +238,10 @@
 	async function switchFolders(names, current) {
 		const {projects} = readChoices();
 		const used = new Set([accountOf(ROOT, projects), ...Object.values(projects)]);
-		const from = await pick("Switch all folders of which Claude account?", names.filter((name) => used.has(name)), current, []);
+		const from = await pick("Set all folders using which Claude account?", names.filter((name) => used.has(name)), current, []);
 		if (!from)
 			return;
-		const to = await pick(`Which Claude account should all folders of "${from}" use instead?`, names.filter((name) => name !== from), current, [ADD]);
+		const to = await pick(`Set all folders using "${from}" to use which Claude account?`, names.filter((name) => name !== from), current, [ADD]);
 		if (!to)
 			return;
 		const choices = readChoices();
