@@ -2240,9 +2240,12 @@ def backgrounding() -> Feature:
 	return {
 		"webview/index.css": [
 			# Give the button a border and a background, and make it only as wide as its text and
-			# padding. In Focus view, upstream's is as wide as the row. The left margin makes up for
-			# the border and the padding, so that the button's text starts where the text above it
-			# does.
+			# padding. In Focus view, upstream's is as wide as the row.
+			#
+			# The button's text lines up with the text above it: below a fold row, with the row's
+			# text, and below a tool call, with the labels IN and OUT. The border is on ::before, so
+			# that it doesn't move the text. Chrome rounds the width of a border to whole device
+			# pixels, but not a margin that would make up for it.
 			#
 			# The button is a child of the row, and has the role "button". The row has the class
 			# cardLine below a tool call, and focusRow below a fold row. Other rows with these
@@ -2258,16 +2261,25 @@ def backgrounding() -> Feature:
 				css="""
 					:is(.cardLine_HASH, .focusRow_HASH) > [role=button] {
 						width: fit-content;
-						margin: 4px 0 4px -9px;
-						border: 1px solid var(--app-transparent-inner-border);
+						position: relative;
+						margin-block: 4px;
 						border-radius: 4px;
-						padding: 2px 8px;
+						padding: 3px 9px;
 						background: var(--app-input-background);
 						color: var(--app-primary-foreground);
 						opacity: 1;
-						&:hover { border-color: var(--app-secondary-foreground) }
+						&::before {
+							content: "";
+							position: absolute;
+							inset: 0;
+							border: 1px solid var(--app-transparent-inner-border);
+							border-radius: inherit;
+							pointer-events: none;
+						}
+						&:hover::before { border-color: var(--app-secondary-foreground) }
 						&&:hover > * { text-decoration: none }
 					}
+					.focusRow_HASH > [role=button] { margin-left: -9px }
 				""",
 			),
 		],
