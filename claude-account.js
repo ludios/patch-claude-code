@@ -254,42 +254,45 @@
 	}
 
 	/**
-	 * Show the window's account in the status bar, where a click lets the
+	 * The status bar item with the window's account. A click on it lets the
 	 * user choose another one. When CHOICES_FILE gives the folder another
-	 * account, no matter which window or program wrote that, show this too,
-	 * and offer to reload the window.
-	 *
-	 * @param {string} folder  the window's folder
-	 * @param {string} current  the account that the window uses
+	 * account, no matter which window or program wrote that, the item shows
+	 * this too, and a message offers to reload the window.
 	 */
-	function showAccount(folder, current) {
-		const item = vscode.window.createStatusBarItem("pccAccount", vscode.StatusBarAlignment.Right);
-		item.name = "Claude account";
-		item.command = COMMAND;
-		let chosen;
-
-		/** @param {string} name  the account that CHOICES_FILE has for the folder */
-		async function update(name) {
-			if (name === chosen)
-				return;
-			chosen = name;
-			item.text = `$(account) ${current}`;
-			item.tooltip = `The Claude account of ${folder}`;
-			if (chosen === current)
-				return;
-			item.text += ` → ${chosen}`;
-			const message = `${folder} uses the Claude account "${chosen}" once the window is reloaded.`;
-			item.tooltip = message;
-			const reload = "Reload Window";
-			const answer = await vscode.window.showInformationMessage(`${message} That stops the background tasks of its chats.`, reload);
-			if (answer === reload)
-				await vscode.commands.executeCommand("workbench.action.reloadWindow");
+	class AccountItem {
+		/**
+		 * @param {string} folder  the window's folder
+		 * @param {string} current  the account that the window uses
+		 */
+		constructor(folder, current) {
+			this.folder = folder;
+			this.current = current;
+			// The account that the folder has in CHOICES_FILE
+			this.chosen = current;
+			this.item = vscode.window.createStatusBarItem("pccAccount", vscode.StatusBarAlignment.Right);
+			this.item.name = "Claude account";
+			this.item.command = COMMAND;
+			this.render();
+			this.item.show();
+			vscode.commands.registerCommand(COMMAND, () => this.click());
+			fs.watchFile(CHOICES_FILE, {interval: 1000, persistent: false}, () => this.refresh());
+			// The file may have changed since the window read it
+			this.refresh();
 		}
 
-		update(current);
-		item.show();
-		vscode.commands.registerCommand(COMMAND, () => choose(folder, current));
-		fs.watchFile(CHOICES_FILE, {interval: 1000, persistent: false}, () => {
+		render() {
+			const pending = this.chosen !== this.current;
+			this.item.text = `$(account) ${this.current}${pending ? ` → ${this.chosen}` : ""}`;
+			this.item.tooltip = pending ? this.pendingMessage() : `The Claude account of ${this.folder}`;
+		}
+
+		/** @returns {string} when the window will use the chosen account */
+		pendingMessage() {
+			return `${this.folder} uses the Claude account "${this.chosen}" once the window is reloaded.`;
+		}
+
+		/** Read CHOICES_FILE, and if the folder's account has changed, say so. */
+		refresh() {
 			let projects;
 			try {
 				({projects} = readChoices());
@@ -299,8 +302,34 @@
 				console.error(error);
 				return;
 			}
-			update(accountOf(folder, projects));
-		});
+			const account = accountOf(this.folder, projects);
+			if (account === this.chosen)
+				return;
+			this.chosen = account;
+			this.render();
+			this.offerReload();
+		}
+
+		/** Offer to reload the window, if that changes its account. */
+		async offerReload() {
+			const offered = this.chosen;
+			if (offered === this.current)
+				return;
+			const reload = "Reload Window";
+			const answer = await vscode.window.showInformationMessage(`${this.pendingMessage()} That stops the background tasks of its chats.`, reload);
+			// VS Code can't take back a message that is out of date
+			if (answer === reload && offered === this.chosen)
+				await vscode.commands.executeCommand("workbench.action.reloadWindow");
+		}
+
+		/** Let the user choose an account. If a reload is pending already, offer it again. */
+		async click() {
+			const before = this.chosen;
+			await choose(this.folder, this.current);
+			this.refresh();
+			if (this.chosen === before)
+				this.offerReload();
+		}
 	}
 
 	try {
@@ -311,7 +340,7 @@
 			// The extension, and each CLI that it starts, look here
 			process.env.CLAUDE_CONFIG_DIR = prepareDir(name);
 		if (folder)
-			showAccount(folder, name);
+			new AccountItem(folder, name);
 		return {hasMythos: mythos?.includes(name) ?? true};
 	} catch (error) {
 		// VS Code only logs why an extension failed to start. Going on would
