@@ -19,12 +19,17 @@ PATCHER = SCRIPT.with_name("patch-claude-code")
 HARNESS = """
 const fs = require("fs");
 const [script, specJson] = process.argv.slice(1);
-const {folder, answers, expressions} = JSON.parse(specJson);
+const {folder, answers, expressions, edits} = JSON.parse(specJson);
 
 // What the script did with the VS Code API. `answers` are what the user picks, types and clicks, in
 // order: the label of a quick pick's item, the text of an input box, the button of a message.
-const result = {errors: [], warnings: [], picks: [], commands: []};
+const result = {errors: [], warnings: [], messages: [], picks: [], commands: []};
 const commands = {};
+
+// Let the script hear of each change to accounts.json at once, instead of when node polls the file.
+let fileChanged;
+fs.watchFile = (file, options, listener) => fileChanged = listener;
+console.error = () => {};
 const vscode = {
 	StatusBarAlignment: {Right: 2},
 	workspace: {workspaceFolders: folder ? [{uri: {fsPath: folder}}] : undefined},
@@ -36,7 +41,10 @@ const vscode = {
 		createStatusBarItem: () => result.item = {show() {}},
 		showErrorMessage: (message) => result.errors.push(message),
 		showWarningMessage: (message) => result.warnings.push(message),
-		showInformationMessage: async () => answers.shift(),
+		showInformationMessage: async (message) => {
+			result.messages.push(message);
+			return answers.shift();
+		},
 		showInputBox: async ({validateInput}) => {
 			const text = answers.shift();
 			return validateInput(text) ? undefined : text;
@@ -54,8 +62,15 @@ const vscode = {
 		const pccAccount = eval(fs.readFileSync(script, "utf8"))(vscode);
 		result.hasMythos = pccAccount.hasMythos;
 		result.values = expressions.map((expression) => eval(expression));
-		if (answers.length > 0)
+		if (answers.length > 0) {
 			await commands[result.item.command]();
+			fileChanged();
+		}
+		for (const text of edits) {
+			fs.writeFileSync(`${process.env.HOME}/.claude/accounts.json`, text);
+			fileChanged();
+		}
+		await new Promise(setImmediate);
 	} catch (error) {
 		result.thrown = error.message;
 	}
@@ -87,14 +102,15 @@ def write_choices(home: Path, choices: object) -> None:
 
 
 def open_window(home: Path, folder: str | None, answers: tuple[str, ...] = (),
-                expressions: tuple[str, ...] = ()) -> dict[str, object]:
+                expressions: tuple[str, ...] = (), edits: tuple[str, ...] = ()) -> dict[str, object]:
 	"""Return the harness's `result` for a window on `folder`. If there are
 	`answers`, the user clicks the status bar item and gives them.
-	`expressions` are JS, evaluated where pccAccount is defined."""
+	`expressions` are JS, evaluated where pccAccount is defined. `edits` are
+	what another program then writes to accounts.json, one after the other."""
 	node = shutil.which("node")
 	if not node:
 		pytest.skip("no node to run claude-account.js in")
-	spec = {"folder": folder, "answers": answers, "expressions": expressions}
+	spec = {"folder": folder, "answers": answers, "expressions": expressions, "edits": edits}
 	run = subprocess.run([node, "-e", HARNESS, "--", str(SCRIPT), json.dumps(spec)],
 	                     env={"HOME": str(home)}, check=True, capture_output=True, text=True, timeout=30)
 	return json.loads(run.stdout)
@@ -213,6 +229,21 @@ def test_choosing(home: Path) -> None:
 	assert back["picks"][0][1] == ["max", "not signed in · this window"]
 	assert back["commands"] == []
 	assert open_window(home, "/w")["configDir"] is None
+
+
+def test_account_changes_while_the_window_is_open(home: Path) -> None:
+	"""The window says so once, and not at all about other folders or while the file is broken."""
+	write_choices(home, {"projects": {"/w": "max"}})
+	to_other = json.dumps({"projects": {"/w": "other"}})
+	window = open_window(home, "/w/a", edits=("{", json.dumps({"projects": {"/w": "max", "/x": "other"}}), to_other, to_other))
+	[message] = window["messages"]
+	assert '"other"' in message
+	assert window["item"]["text"] == "$(account) max → other"
+	assert window["item"]["tooltip"] in message
+	assert window["errors"] == []
+
+	back = open_window(home, "/w/a", edits=(json.dumps({"projects": {"/w": "max"}}), to_other))
+	assert back["item"]["text"] == "$(account) other"
 
 
 def test_lists_accounts_that_are_only_in_the_choices(home: Path) -> None:

@@ -156,9 +156,8 @@
 	}
 
 	/**
-	 * Let the user choose the account of `folder`, or add one, and offer to
-	 * reload the window if that isn't `current`. The sign-in screen of a new
-	 * account comes up after the reload.
+	 * Let the user choose the account of `folder`, or add one. The sign-in
+	 * screen of a new account comes up after the window is reloaded.
 	 *
 	 * @param {string} folder  the window's folder
 	 * @param {string} current  the account that the window uses
@@ -186,12 +185,56 @@
 		const choices = readChoices();
 		choices.projects[folder] = chosen;
 		fs.writeFileSync(CHOICES_FILE, JSON.stringify(choices, null, "\t") + "\n");
-		if (chosen === current)
-			return;
-		const reload = "Reload Window";
-		const answer = await vscode.window.showInformationMessage(`${folder} uses the Claude account "${chosen}" once the window is reloaded. That stops the background tasks of its chats.`, reload);
-		if (answer === reload)
-			await vscode.commands.executeCommand("workbench.action.reloadWindow");
+	}
+
+	/**
+	 * Show the window's account in the status bar, where a click lets the
+	 * user choose another one. When CHOICES_FILE gives the folder another
+	 * account, no matter which window or program wrote that, show this too,
+	 * and offer to reload the window.
+	 *
+	 * @param {string} folder  the window's folder
+	 * @param {string} current  the account that the window uses
+	 */
+	function showAccount(folder, current) {
+		const item = vscode.window.createStatusBarItem("pccAccount", vscode.StatusBarAlignment.Right);
+		item.name = "Claude account";
+		item.command = COMMAND;
+		let chosen;
+
+		/** @param {string} name  the account that CHOICES_FILE has for the folder */
+		async function update(name) {
+			if (name === chosen)
+				return;
+			chosen = name;
+			item.text = `$(account) ${current}`;
+			item.tooltip = `The Claude account of ${folder}`;
+			if (chosen === current)
+				return;
+			item.text += ` → ${chosen}`;
+			const message = `${folder} uses the Claude account "${chosen}" once the window is reloaded.`;
+			item.tooltip = message;
+			const reload = "Reload Window";
+			const answer = await vscode.window.showInformationMessage(`${message} That stops the background tasks of its chats.`, reload);
+			if (answer === reload)
+				await vscode.commands.executeCommand("workbench.action.reloadWindow");
+		}
+
+		update(current);
+		item.show();
+		vscode.commands.registerCommand(COMMAND, () => choose(folder, current));
+		fs.watchFile(CHOICES_FILE, {interval: 1000, persistent: false}, () => {
+			let projects;
+			try {
+				({projects} = readChoices());
+			} catch (error) {
+				// The user may still be editing the file. If the mistake stays,
+				// the next window that starts shows it.
+				console.error(error);
+				return;
+			}
+			update(accountOf(folder, projects));
+		});
 	}
 
 	try {
@@ -201,15 +244,8 @@
 		if (name !== DEFAULT)
 			// The extension, and each CLI that it starts, look here
 			process.env.CLAUDE_CONFIG_DIR = prepareDir(name);
-		if (folder) {
-			vscode.commands.registerCommand(COMMAND, () => choose(folder, name));
-			const item = vscode.window.createStatusBarItem("pccAccount", vscode.StatusBarAlignment.Right);
-			item.name = "Claude account";
-			item.text = `$(account) ${name}`;
-			item.tooltip = `The Claude account of ${folder}`;
-			item.command = COMMAND;
-			item.show();
-		}
+		if (folder)
+			showAccount(folder, name);
 		return {hasMythos: mythos?.includes(name) ?? true};
 	} catch (error) {
 		// VS Code only logs why an extension failed to start. Going on would
