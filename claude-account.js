@@ -4,9 +4,9 @@
 //
 // Claude Code keeps everything of its user in one directory, which
 // CLAUDE_CONFIG_DIR names. An account here is such a directory:
-// - "default" is ~/.claude, with whatever login it has. A window without a
-//   folder, or whose folder has no choice, uses it. If a window has several
-//   folders, the first one counts.
+// - "default" is ~/.claude, with whatever login it has. A window uses it if
+//   accounts.json doesn't give its folder an account. If a window has
+//   several folders, the first one counts.
 // - Any other account NAME is ~/.claude-accounts/NAME. It has a login
 //   (.credentials.json) and a .claude.json of its own. Nearly everything
 //   else is a link into ~/.claude (see OWN), so the accounts share their
@@ -26,11 +26,11 @@
 //
 // "projects" gives a directory and everything in it an account; the
 // innermost directory wins. So "/" is for every folder that isn't in any
-// other entry. "mythos" lists the accounts that can use Mythos, and the
-// windows of the others don't offer it. If the list is empty, no window
-// offers it; if the key is missing, every window does. The file isn't in the
-// projects, because a repository that somebody else wrote must not choose
-// the account.
+// other entry, and also for windows without a folder. "mythos" lists the
+// accounts that can use Mythos, and the windows of the others don't offer
+// it. If the list is empty, no window offers it; if the key is missing,
+// every window does. The file isn't in the projects, because a repository
+// that somebody else wrote must not choose the account.
 // oxlint-disable-next-line no-unused-expressions -- patch-claude-code calls it
 ((vscode) => {
 	const fs = require("node:fs");
@@ -335,7 +335,7 @@
 	try {
 		const {mythos, projects} = readChoices();
 		const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-		const name = folder ? accountOf(folder, projects) : DEFAULT;
+		const name = accountOf(folder ?? ROOT, projects);
 		if (name !== DEFAULT)
 			// The extension, and each CLI that it starts, look here
 			process.env.CLAUDE_CONFIG_DIR = prepareDir(name);

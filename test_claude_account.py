@@ -305,11 +305,13 @@ def test_switching_all_folders(home: Path) -> None:
 
 
 def test_switching_from_the_default_account(home: Path) -> None:
-	"""The folders without a choice use the new account too, and can be switched back."""
+	"""The folders without a choice, and windows without a folder, use the new account too. All can
+	be switched back."""
 	write_choices(home, {"projects": {"/w": "max", "/y": "default"}})
 	open_window(home, "/w", (SWITCH, "default", ADD, "new"))
 	assert read_projects(home) == {"/w": "max", "/y": "new", "/": "new"}
 	assert open_window(home, "/elsewhere")["item"]["text"] == "$(account) new"
+	assert open_window(home, None)["configDir"] == str(home / ".claude-accounts" / "new")
 
 	back = open_window(home, "/elsewhere", (SWITCH, "new", "default"))
 	assert back["picks"][1] == [
