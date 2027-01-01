@@ -2240,8 +2240,9 @@ def backgrounding() -> Feature:
 	return {
 		"webview/index.css": [
 			# Give the button a border and a background, and make it only as wide as its text and
-			# padding. In Focus view, upstream's is as wide as the row. The left margin makes up for the
-			# border and the padding, so that the button's text starts where the text above it does.
+			# padding. In Focus view, upstream's is as wide as the row. The left margin makes up for
+			# the border and the padding, so that the button's text starts where the text above it
+			# does.
 			#
 			# The button is a child of the row, and has the role "button". The row has the class
 			# cardLine below a tool call, and focusRow below a fold row. Other rows with these
