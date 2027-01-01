@@ -31,7 +31,7 @@ Status:
 
 Accounts and models:
 
-- Each folder can have its own Claude account. Click on the account in the status bar to choose another one or add one. All accounts share your settings, hooks, skills and sessions, so you can continue a chat under another account.
+- Each folder can have its own Claude account. Click on the account in the status bar to choose another one, to add one, or to switch all folders of one account to another. All accounts share your settings, hooks, skills and sessions, so you can continue a chat under another account.
 - The model picker has Mythos 5.2, Fable 5.2, and Opus 5.6, 5.5, 4.8 and 4.6, but not Sonnet or Haiku. The default is Opus 5.6. To change this, edit `MODEL_LINEUP` and `DEFAULT_MODEL` in the script.
 
 NixOS:

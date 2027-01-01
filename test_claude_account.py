@@ -16,13 +16,17 @@ import pytest
 SCRIPT  = Path(__file__).resolve().with_name("claude-account.js")
 PATCHER = SCRIPT.with_name("patch-claude-code")
 
+ADD    = "$(add) Add an account…"
+SWITCH = "$(arrow-swap) Switch all folders of an account to another one…"
+
 HARNESS = """
 const fs = require("fs");
 const [script, specJson] = process.argv.slice(1);
 const {folder, answers, expressions, edits} = JSON.parse(specJson);
 
 // What the script did with the VS Code API. `answers` are what the user picks, types and clicks, in
-// order: the label of a quick pick's item, the text of an input box, the button of a message.
+// order: the label of a quick pick's item, the text of an input box, the button of a message, or
+// null if the user closes one of these.
 const result = {errors: [], warnings: [], messages: [], picks: [], commands: []};
 const commands = {};
 
@@ -101,7 +105,7 @@ def write_choices(home: Path, choices: object) -> None:
 	(home / ".claude" / "accounts.json").write_text(json.dumps(choices))
 
 
-def open_window(home: Path, folder: str | None, answers: tuple[str, ...] = (),
+def open_window(home: Path, folder: str | None, answers: tuple[str | None, ...] = (),
                 expressions: tuple[str, ...] = (), edits: tuple[str, ...] = ()) -> dict[str, object]:
 	"""Return the harness's `result` for a window on `folder`. If there are
 	`answers`, the user clicks the status bar item and gives them.
@@ -188,7 +192,10 @@ def test_machine_without_the_default_account(home: Path) -> None:
 	(home / ".claude.json").unlink()
 	write_choices(home, {"projects": {"/w": "max"}})
 	window = open_window(home, "/w", ("default",))
-	assert window["picks"][0][:2] == [["default", "not signed in"], ["max", "not signed in · this window"]]
+	assert window["picks"][0][:2] == [
+		["default", "not signed in · folders without a choice"],
+		["max",     "not signed in · 1 folder · this window"],
+	]
 
 
 def test_warns_about_unshared_settings(home: Path) -> None:
@@ -219,14 +226,18 @@ def test_bad_choices_stop_the_extension(home: Path, choices: str) -> None:
 def test_choosing(home: Path) -> None:
 	"""The user adds an account, and then goes back to the default one."""
 	write_choices(home, {"mythos": ["default"]})
-	added = open_window(home, "/w", ("$(add) Add an account…", "max", "Reload Window"))
-	assert added["picks"] == [[["default", "default@example.com · Mythos · this window"], ["$(add) Add an account…", None]]]
+	added = open_window(home, "/w", (ADD, "max", "Reload Window"))
+	assert added["picks"] == [[
+		["default", "default@example.com · Mythos · folders without a choice · this window"],
+		[ADD,       None],
+		[SWITCH,    None],
+	]]
 	assert added["commands"] == ["workbench.action.reloadWindow"]
 	choices = json.loads((home / ".claude" / "accounts.json").read_text())
 	assert choices == {"mythos": ["default"], "projects": {"/w": "max"}}
 
 	back = open_window(home, "/w", ("default",))
-	assert back["picks"][0][1] == ["max", "not signed in · this window"]
+	assert back["picks"][0][1] == ["max", "not signed in · 1 folder · this window"]
 	assert back["commands"] == []
 	assert open_window(home, "/w")["configDir"] is None
 
@@ -249,11 +260,53 @@ def test_account_changes_while_the_window_is_open(home: Path) -> None:
 def test_lists_accounts_that_are_only_in_the_choices(home: Path) -> None:
 	write_choices(home, {"mythos": ["cvp"], "projects": {"/other": "max"}})
 	[pick] = open_window(home, "/w", ("default",))["picks"]
-	assert [label for label, _ in pick] == ["default", "cvp", "max", "$(add) Add an account…"]
+	assert [label for label, _ in pick] == ["default", "cvp", "max", ADD, SWITCH]
+
+
+def read_projects(home: Path) -> dict[str, str]:
+	"""Return which directory has which account in the accounts.json of `home`."""
+	return json.loads((home / ".claude" / "accounts.json").read_text())["projects"]
+
+
+def test_switching_all_folders(home: Path) -> None:
+	write_choices(home, {"mythos": ["cvp"], "projects": {"/w": "max", "/w/a": "other", "/x": "max", "/y": "default"}})
+	window = open_window(home, "/w", (SWITCH, "max", "other"))
+	_, which, instead = window["picks"]
+	assert which == [
+		["default", "default@example.com · 1 folder · folders without a choice"],
+		["max",     "not signed in · 2 folders · this window"],
+		["other",   "not signed in · 1 folder"],
+	]
+	assert [label for label, _ in instead] == ["default", "cvp", "other", ADD]
+	assert read_projects(home) == {"/w": "other", "/w/a": "other", "/x": "other", "/y": "default"}
+	assert window["item"]["text"] == "$(account) max → other"
+
+
+def test_switching_from_the_default_account(home: Path) -> None:
+	"""The folders without a choice use the new account too, and can be switched back."""
+	write_choices(home, {"projects": {"/w": "max", "/y": "default"}})
+	open_window(home, "/w", (SWITCH, "default", ADD, "new"))
+	assert read_projects(home) == {"/w": "max", "/y": "new", "/": "new"}
+	assert open_window(home, "/elsewhere")["item"]["text"] == "$(account) new"
+
+	back = open_window(home, "/elsewhere", (SWITCH, "new", "default"))
+	assert back["picks"][1] == [
+		["max", "not signed in · 1 folder"],
+		["new", "not signed in · 1 folder · folders without a choice · this window"],
+	]
+	assert read_projects(home) == {"/w": "max", "/y": "default", "/": "default"}
+
+
+@pytest.mark.parametrize("answers", [(SWITCH, None), (SWITCH, "max", None), (SWITCH, "max", ADD, "../x")])
+def test_giving_up_on_switching(home: Path, answers: tuple[str | None, ...]) -> None:
+	write_choices(home, {"projects": {"/w": "max"}})
+	window = open_window(home, "/w", answers)
+	assert read_projects(home) == {"/w": "max"}
+	assert window["messages"] == []
 
 
 def test_bad_name_is_refused(home: Path) -> None:
-	open_window(home, "/w", ("$(add) Add an account…", "../max"))
+	open_window(home, "/w", (ADD, "../max"))
 	assert not (home / ".claude" / "accounts.json").exists()
 
 

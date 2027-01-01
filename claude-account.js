@@ -25,11 +25,12 @@
 //	}
 //
 // "projects" gives a directory and everything in it an account; the
-// innermost directory wins. "mythos" lists the accounts that can use Mythos,
-// and the windows of the others don't offer it. If the list is empty, no
-// window offers it; if the key is missing, every window does. The file isn't
-// in the projects, because a repository that somebody else wrote must not
-// choose the account.
+// innermost directory wins. So "/" is for every folder that isn't in any
+// other entry. "mythos" lists the accounts that can use Mythos, and the
+// windows of the others don't offer it. If the list is empty, no window
+// offers it; if the key is missing, every window does. The file isn't in the
+// projects, because a repository that somebody else wrote must not choose
+// the account.
 // oxlint-disable-next-line no-unused-expressions -- patch-claude-code calls it
 ((vscode) => {
 	const fs = require("node:fs");
@@ -42,6 +43,14 @@
 	const CHOICES_FILE = path.join(DEFAULT_DIR, "accounts.json");
 	const NAME = /^[\w-]+$/;
 	const COMMAND = "pcc.chooseAccount";
+
+	// The directory whose entry in "projects" is for every folder that isn't
+	// in any other entry
+	const ROOT = "/";
+
+	// Labels in the list of accounts. A name can't look like them.
+	const ADD = "$(add) Add an account…";
+	const SWITCH = "$(arrow-swap) Switch all folders of an account to another one…";
 
 	// What an account doesn't share, besides the entries that start with a
 	// dot: the backups of its .claude.json, which claude.ai connectors it
@@ -155,9 +164,48 @@
 		return dir;
 	}
 
+	/** @param {object} choices  what CHOICES_FILE shall say, as readChoices returns it */
+	function writeChoices(choices) {
+		fs.writeFileSync(CHOICES_FILE, JSON.stringify(choices, null, "\t") + "\n");
+	}
+
 	/**
-	 * Let the user choose the account of `folder`, or add one. The sign-in
-	 * screen of a new account comes up after the window is reloaded.
+	 * Let the user pick an account, or add one.
+	 *
+	 * @param {string} title  says what the account is for
+	 * @param {string[]} names  the accounts to offer
+	 * @param {string} current  the account that the window uses
+	 * @param {string[]} others  labels of what else to offer
+	 * @returns {Promise<string | undefined>} the name of the account, or the
+	 *   one of `others` that the user picked; undefined if the user gave up
+	 */
+	async function pick(title, names, current, others) {
+		const {mythos = [], projects} = readChoices();
+		const items = names.map((name) => {
+			const email = readState(name).oauthAccount?.emailAddress;
+			const folders = Object.keys(projects).filter((dir) => dir !== ROOT && projects[dir] === name).length;
+			const facts = [
+				email ?? "not signed in",
+				mythos.includes(name) && "Mythos",
+				folders > 0 && (folders === 1 ? "1 folder" : `${folders} folders`),
+				name === accountOf(ROOT, projects) && "folders without a choice",
+				name === current && "this window",
+			];
+			return {label: name, description: facts.filter(Boolean).join(" · ")};
+		});
+		const picked = await vscode.window.showQuickPick([...items, ...others.map((label) => ({label}))], {title});
+		if (picked?.label !== ADD)
+			return picked?.label;
+		return vscode.window.showInputBox({
+			title: "A name for the new Claude account",
+			validateInput: (name) => NAME.test(name) ? undefined : "Use only letters, digits, _ and -.",
+		});
+	}
+
+	/**
+	 * Let the user choose the account of `folder`, or switch all folders of
+	 * one account to another. The sign-in screen of a new account comes up
+	 * after a window that uses it is reloaded.
 	 *
 	 * @param {string} folder  the window's folder
 	 * @param {string} current  the account that the window uses
@@ -167,24 +215,42 @@
 		const dirs = fs.existsSync(OTHERS_DIR) ? fs.readdirSync(OTHERS_DIR).filter((name) => NAME.test(name)).toSorted() : [];
 		// An account doesn't have a directory yet if no window on this machine
 		// has used it.
-		const items = [...new Set([DEFAULT, ...dirs, ...mythos, ...Object.values(projects)])].map((name) => {
-			const email = readState(name).oauthAccount?.emailAddress;
-			const facts = [email ?? "not signed in", mythos.includes(name) && "Mythos", name === current && "this window"];
-			return {label: name, name, description: facts.filter(Boolean).join(" · ")};
-		});
-		const picked = await vscode.window.showQuickPick([...items, {label: "$(add) Add an account…"}], {title: `Claude account for ${folder}`});
-		if (!picked)
+		const names = [...new Set([DEFAULT, ...dirs, ...mythos, ...Object.values(projects)])];
+		const chosen = await pick(`Claude account for ${folder}`, names, current, [ADD, SWITCH]);
+		if (chosen === SWITCH) {
+			await switchFolders(names, current);
 			return;
-		const chosen = picked.name ?? await vscode.window.showInputBox({
-			title: "A name for the new Claude account",
-			validateInput: (name) => NAME.test(name) ? undefined : "Use only letters, digits, _ and -.",
-		});
+		}
 		if (!chosen)
 			return;
-
 		const choices = readChoices();
 		choices.projects[folder] = chosen;
-		fs.writeFileSync(CHOICES_FILE, JSON.stringify(choices, null, "\t") + "\n");
+		writeChoices(choices);
+	}
+
+	/**
+	 * Let the user pick two accounts, and give the second one to every folder
+	 * that has the first one.
+	 *
+	 * @param {string[]} names  all accounts
+	 * @param {string} current  the account that the window uses
+	 */
+	async function switchFolders(names, current) {
+		const {projects} = readChoices();
+		const used = new Set([accountOf(ROOT, projects), ...Object.values(projects)]);
+		const from = await pick("Switch all folders of which Claude account?", names.filter((name) => used.has(name)), current, []);
+		if (!from)
+			return;
+		const to = await pick(`Which Claude account should all folders of "${from}" use instead?`, names.filter((name) => name !== from), current, [ADD]);
+		if (!to)
+			return;
+		const choices = readChoices();
+		for (const dir of [...Object.keys(choices.projects), ROOT]) {
+			if (accountOf(dir, choices.projects) === from)
+				choices.projects[dir] = to;
+		}
+		writeChoices(choices);
+		vscode.window.showInformationMessage(`All folders of the Claude account "${from}" use "${to}" now. Each open window of such a folder offers to reload, and uses "${from}" until then.`);
 	}
 
 	/**
