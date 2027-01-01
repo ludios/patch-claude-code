@@ -321,7 +321,7 @@ def test_switching_from_the_default_account(home: Path) -> None:
 	assert read_projects(home) == {"/w": "max", "/y": "default", "/": "default"}
 
 
-@pytest.mark.parametrize("answers", [(SWITCH, None), (SWITCH, "max", None), (SWITCH, "max", ADD, "../x")])
+@pytest.mark.parametrize("answers", [(SWITCH, None), (SWITCH, "max", None), (SWITCH, "max", ADD, "../x"), (SWITCH, "max", ADD, "max")])
 def test_giving_up_on_switching(home: Path, answers: tuple[str | None, ...]) -> None:
 	write_choices(home, {"projects": {"/w": "max"}})
 	window = open_window(home, "/w", answers)

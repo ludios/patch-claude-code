@@ -203,6 +203,32 @@
 	}
 
 	/**
+	 * Let the user pick two accounts, and give the second one to every folder
+	 * that has the first one.
+	 *
+	 * @param {string[]} names  all accounts
+	 * @param {string} current  the account that the window uses
+	 */
+	async function switchFolders(names, current) {
+		const {projects} = readChoices();
+		const used = new Set([accountOf(ROOT, projects), ...Object.values(projects)]);
+		const from = await pick("Set all folders using which Claude account?", names.filter((name) => used.has(name)), current, []);
+		if (!from)
+			return;
+		const to = await pick(`Set all folders using "${from}" to use which Claude account?`, names.filter((name) => name !== from), current, [ADD]);
+		// The user can type the name of `from` as that of a new account
+		if (!to || to === from)
+			return;
+		const choices = readChoices();
+		for (const dir of [...Object.keys(choices.projects), ROOT]) {
+			if (accountOf(dir, choices.projects) === from)
+				choices.projects[dir] = to;
+		}
+		writeChoices(choices);
+		vscode.window.showInformationMessage(`All folders using the Claude account "${from}" are now set to use "${to}". Each open window that needs a reload for this offers one.`);
+	}
+
+	/**
 	 * Let the user choose the account of `folder`, or switch all folders of
 	 * one account to another. The sign-in screen of a new account comes up
 	 * after a window that uses it is reloaded.
@@ -226,31 +252,6 @@
 		const choices = readChoices();
 		choices.projects[folder] = chosen;
 		writeChoices(choices);
-	}
-
-	/**
-	 * Let the user pick two accounts, and give the second one to every folder
-	 * that has the first one.
-	 *
-	 * @param {string[]} names  all accounts
-	 * @param {string} current  the account that the window uses
-	 */
-	async function switchFolders(names, current) {
-		const {projects} = readChoices();
-		const used = new Set([accountOf(ROOT, projects), ...Object.values(projects)]);
-		const from = await pick("Set all folders using which Claude account?", names.filter((name) => used.has(name)), current, []);
-		if (!from)
-			return;
-		const to = await pick(`Set all folders using "${from}" to use which Claude account?`, names.filter((name) => name !== from), current, [ADD]);
-		if (!to)
-			return;
-		const choices = readChoices();
-		for (const dir of [...Object.keys(choices.projects), ROOT]) {
-			if (accountOf(dir, choices.projects) === from)
-				choices.projects[dir] = to;
-		}
-		writeChoices(choices);
-		vscode.window.showInformationMessage(`All folders of the Claude account "${from}" use "${to}" now. Each open window of such a folder offers to reload, and uses "${from}" until then.`);
 	}
 
 	/**

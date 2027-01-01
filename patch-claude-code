@@ -48,9 +48,10 @@ What changes for the user:
   thinking row shows the API's count.
 - The model picker offers MODEL_LINEUP, and DEFAULT_MODEL is the default.
 - Each folder can have its own Claude account. The status bar shows the account of the window's
-  folder, and a click on it changes that account, adds one, or switches all folders of one account
-  to another. claude-account.js describes the file with the choices, which also says which accounts
-  have Mythos.
+  folder, and a click on it lets the user change that account, add one, or set all folders using an
+  account to use another. The change applies once the window is reloaded, which each affected
+  window offers. claude-account.js describes the file with the choices, which also says which
+  accounts have Mythos.
 - A chat's tab has a spinning logo while its session or a background task runs. After a turn, a
   spinner says how many background tasks still run, and names those that have a description.
 - "Run in background", below a running command or agent, is a button instead of a line of text.
